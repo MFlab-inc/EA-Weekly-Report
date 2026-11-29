@@ -43,7 +43,9 @@ test('findEventName: GB/retail_salesはONS実タイトル「Retail Sales, Great 
 test('findEventName: AU/retail_salesはABS実タイトル「Monthly Household Spending Indicator」で解決する（一括監査の回帰テスト）', () => {
   const entry = findEventName(eventNames, 'AU', 'retail_sales', 'Monthly Household Spending Indicator');
   assert.ok(entry, 'ABS実タイトルで解決できるはず');
-  assert.equal(entry.display_name, '小売売上高＆【除自動車】');
+  // 2026-11-29訂正（しょうさん指摘）: MHSIは小売売上高ではないため、公表物の名称どおりの表記にする
+  assert.equal(entry.display_name, '月次家計支出指標');
+  assert.ok(!entry.display_name.includes('小売売上高') && !entry.display_name.includes('除自動車'));
 });
 
 test('findEventName: 未登録の組み合わせはnull', () => {
