@@ -35,7 +35,8 @@ test('findEventName: GB/employment_situationは類似タイトルの別リリー
 test('findEventName: GB/retail_salesはONS実タイトル「Retail Sales, Great Britain: {月} {年}」で解決する（8/17週の欠損事例の回帰テスト）', () => {
   const entry = findEventName(eventNames, 'GB', 'retail_sales', 'Retail Sales, Great Britain: July 2026');
   assert.ok(entry, 'ONS実タイトルで解決できるはず');
-  assert.equal(entry.display_name, '小売売上高＆【除自動車】');
+  // 2026-11-29訂正（しょうさん指示）: ONSの2系列目は自動車燃料を除く系列（自動車販売はもともと対象外）
+  assert.equal(entry.display_name, '小売売上高＆【除自動車燃料】');
 });
 
 // task #50/51（2026-08-15、一括監査で発覚）の回帰テスト: au_absは登録済みだがretail_salesがkind未登録だった
