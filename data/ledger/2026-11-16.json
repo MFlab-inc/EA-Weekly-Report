@@ -1296,7 +1296,7 @@
       "country": "GB",
       "currency": "GBP",
       "kind": "retail_sales",
-      "name_ja": "小売売上高＆【除自動車】",
+      "name_ja": "小売売上高＆【除自動車燃料】",
       "importance": 3,
       "source_id": "gb_ons",
       "source_evidence": "Retail sales, Great Britain: October 2026",

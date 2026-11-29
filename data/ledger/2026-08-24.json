@@ -497,7 +497,7 @@
       "country": "AU",
       "currency": "AUD",
       "kind": "retail_sales",
-      "name_ja": "小売売上高＆【除自動車】",
+      "name_ja": "月次家計支出指標",
       "importance": 3,
       "source_id": "au_abs",
       "source_evidence": "Monthly Household Spending Indicator",
