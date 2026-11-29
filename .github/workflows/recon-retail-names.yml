@@ -1,0 +1,78 @@
+# 一時調査ワークフロー（2026-11-29作成、しょうさん依頼: 各国retail_salesの表示名点検・2回目）。
+# 検索結果の要約でしか確認できなかった点を一次ページで直接確認し、該当箇所の前後だけをログへ出す。
+# data/・config/への書き込みは一切しない。作業用ブランチへのpushでのみ動く（確認後に削除する）。
+name: recon-retail-names
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio]
+    paths: ['.github/workflows/recon-retail-names.yml']
+jobs:
+  recon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: fetch
+        env:
+          UA: "MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)"
+        run: |
+          mkdir -p /tmp/p
+          fetch() {
+            echo "=== $1 $2 ==="
+            curl -sSL --compressed --max-time 25 -o "/tmp/p/$1" -w "HTTP:%{http_code} type:%{content_type} size:%{size_download}\n" -A "$UA" "$2" || echo "curl終了コード: $?"
+          }
+          for t in t001a t002a t003a t004a; do fetch "statcan_$t" "https://www150.statcan.gc.ca/n1/daily-quotidien/261120/${t}-eng.htm"; done
+          fetch ons_qmi "https://www.ons.gov.uk/businessindustryandtrade/retailindustry/methodologies/retailsalesindexrsiqmi"
+          fetch ons_qmi2 "https://www.ons.gov.uk/businessindustryandtrade/retailindustry/qmis/retailsalesindexqmi"
+          fetch ons_search.json "https://api.beta.ons.gov.uk/v1/search?q=retail%20sales%20excluding%20automotive%20fuel&limit=15"
+          fetch ons_bulletin "https://www.ons.gov.uk/businessindustryandtrade/retailindustry/bulletins/retailsales/october2026"
+          fetch nz_retail_sep "https://www.stats.govt.nz/information-releases/retail-trade-survey-september-2026-quarter/"
+          fetch abs_mhsi_landing "https://www.abs.gov.au/statistics/economy/finance/monthly-household-spending-indicator"
+          fetch abs_mhsi_latest "https://www.abs.gov.au/statistics/economy/finance/monthly-household-spending-indicator/latest-release"
+          fetch abs_future "https://www.abs.gov.au/release-calendar/future-releases-calendar"
+          fetch abs_retail "https://www.abs.gov.au/statistics/industry/retail-and-wholesale-trade/retail-trade-australia/latest-release"
+      - name: extract
+        run: |
+          python3 - <<'PY'
+          import os, re, html, json
+          def text_of(path):
+              raw = open(path, 'rb').read().decode('utf-8', 'replace')
+              if path.endswith('.json'):
+                  return raw
+              raw = re.sub(r'(?is)<(script|style|noscript)[^>]*>.*?</\1>', ' ', raw)
+              raw = re.sub(r'(?i)<br\s*/?>|</(p|div|li|tr|h\d|td|th|span|a)>', '\n', raw)
+              t = html.unescape(re.sub(r'<[^>]+>', ' ', raw))
+              return '\n'.join(l.strip() for l in t.split('\n') if l.strip())
+          PATTERNS = {
+              'statcan': r'(?i)total|excluding|core',
+              'ons_qmi': r'(?i)division 47|motor vehicle|automotive fuel|excluding|SIC',
+              'ons_qmi2': r'(?i)division 47|motor vehicle|automotive fuel|excluding|SIC',
+              'ons_search.json': r'(?i)title',
+              'ons_bulletin': r'(?i)automotive fuel|excluding|motor',
+              'nz_retail_sep': r'(?i)total|core|retail sales|car|petrol|fuel|vehicle',
+              'abs_mhsi_landing': r'(?i)household spending indicator|release date|11:30|/2026|December|November',
+              'abs_mhsi_latest': r'(?i)release|11:30|/2026|October 2026',
+              'abs_future': r'(?i)household spending',
+              'abs_retail': r'(?i)released|31/07/2025|cease|final',
+          }
+          for f in sorted(os.listdir('/tmp/p')):
+              key = next((k for k in PATTERNS if f.startswith(k)), None)
+              t = text_of('/tmp/p/' + f)
+              lines = t.split('\n')
+              print(f'##### {f} ({len(lines)} lines)')
+              if f.endswith('.json'):
+                  try:
+                      j = json.loads(t)
+                      for it in (j.get('items') or [])[:15]:
+                          d = it.get('description') or {}
+                          print('  -', d.get('title'), '|', it.get('uri'))
+                  except Exception as e:
+                      print('  json失敗', e, t[:300])
+                  continue
+              pat = re.compile(PATTERNS.get(key, r'(?i)retail'))
+              shown = 0
+              for i, l in enumerate(lines):
+                  if pat.search(l):
+                      ctx = ' / '.join(lines[i:i+3]) if key in ('abs_future', 'abs_mhsi_landing') else l
+                      print('  ', ctx[:360]); shown += 1
+                      if shown >= 40: break
+          PY
