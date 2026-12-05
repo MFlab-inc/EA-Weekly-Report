@@ -304,6 +304,8 @@ t( fresh( $copy->ID )->post_content === $pre15, 'S15 記事は取り込み前の
 remove_post_type_support( 'report', 'revisions' );
 $p = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
 t( ! $p['importable'] && false !== strpos( implode( ' ', $p['blocking'] ), 'リビジョンが残らない' ), 'S16 リビジョンが残らない設定なら取り込まない', json_encode( $p['blocking'], JSON_UNESCAPED_UNICODE ) );
+$p = EAWI_Importer::prepare( '2026-12-07', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
+t( $p['importable'] && 'noop' === $p['plan']['action'], 'S16 同じ内容で記事を変えないときは、リビジョンの設定に関係なく「変更しません」', json_encode( $p['blocking'] ?? array(), JSON_UNESCAPED_UNICODE ) );
 add_post_type_support( 'report', 'revisions' );
 
 // S16b: リビジョンの保存数の上限が小さい（1件）→ 取り込み前のリビジョンが保存の時に消えるため、取り込まない
@@ -314,6 +316,15 @@ add_filter( 'wp_revisions_to_keep', $keep1 );
 $p = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
 remove_filter( 'wp_revisions_to_keep', $keep1 );
 t( ! $p['importable'] && false !== strpos( implode( ' ', $p['blocking'] ), '上限' ), 'S16b リビジョンの保存数の上限が1件なら取り込まない', json_encode( $p['blocking'], JSON_UNESCAPED_UNICODE ) );
+$keep2 = function () {
+	return 2;
+};
+add_filter( 'wp_revisions_to_keep', $keep2 );
+$p  = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
+$r  = EAWI_Importer::execute( $p );
+$pr = ! empty( $r['revisions']['pre_import_id'] ) ? get_post( $r['revisions']['pre_import_id'] ) : null;
+remove_filter( 'wp_revisions_to_keep', $keep2 );
+t( $p['importable'] && $r['ok'] && 'replace' === $r['action'] && $pr && $pr->post_content === $pre15, 'S16b 上限が2件なら取り込み、取り込み前のリビジョンも残る', json_encode( $r['revisions'] ?? $r, JSON_UNESCAPED_UNICODE ) );
 
 // S17: 本番モードで月号を「公開」で作る（前月号が無い月: 10月号）
 $p = EAWI_Importer::prepare( '2026-10-26', EAWI_Importer::MODE_AUTO );

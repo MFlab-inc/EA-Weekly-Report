@@ -199,13 +199,13 @@ class EAWI_Splicer {
 				return array( 'ok' => false, 'error' => sprintf( '%s と %s の間に、区切り（&nbsp; の行）以外の内容があります（%s）。本文の構造が想定と違うため止めました', $blocks[ $i - 1 ]['id'], $blocks[ $i ]['id'], self::preview( $gap ) ) );
 			}
 		}
-		// 最初の週より前・最後の週より後に、閉じタグ </div> が余っていないこと（週の終わりを読み違えた残りを見逃さない）
+		// 最初の週より前と最後の週より後を続けて数え、対応する開きタグの無い </div> が無いこと
+		// （週の終わりを読み違えた残りを見逃さない。週全体を囲む <div>…</div> は対応しているので通す）
 		if ( $n > 0 ) {
-			foreach ( array( '最初の週より前' => substr( $content, 0, $blocks[0]['start'] ), '最後の週より後' => substr( $content, $blocks[ $n - 1 ]['end'] ) ) as $where => $part ) {
-				$bal = self::div_balance( $part );
-				if ( null === $bal || $bal < 0 ) {
-					return array( 'ok' => false, 'error' => sprintf( '本文の%sに、対応する開きタグの無い </div> があります。週の終わりを正しく読み取れていない恐れがあるため止めました', $where ) );
-				}
+			$head = self::div_scan( substr( $content, 0, $blocks[0]['start'] ), 0 );
+			$tail = null === $head ? null : self::div_scan( substr( $content, $blocks[ $n - 1 ]['end'] ), $head['depth'] );
+			if ( null === $head || null === $tail || $head['min'] < 0 || $tail['min'] < 0 ) {
+				return array( 'ok' => false, 'error' => sprintf( '本文の%sに、対応する開きタグの無い </div> があります。週の終わりを正しく読み取れていない恐れがあるため止めました', ( null !== $head && $head['min'] < 0 ) ? '最初の週より前' : '最後の週より後' ) );
 			}
 		}
 
@@ -413,19 +413,20 @@ class EAWI_Splicer {
 	}
 
 	/**
-	 * 文字列の中の <div の数から </div> の数を引いた値（コメントは読み飛ばす）。読み取れなければ null。
+	 * 文字列の中の <div と </div> を順に数える（コメントは読み飛ばす）。$depth から始めて、
+	 * 終わりの深さ（depth）と途中の最小値（min）を返す。読み取れなければ null。
 	 */
-	private static function div_balance( $text ) {
+	private static function div_scan( $text, $depth ) {
 		$text = preg_replace( '/<!--.*?(?:-->|$)/s', '', $text );
-		if ( null === $text ) {
+		if ( null === $text || false === preg_match_all( '/<div\b|<\/div\s*>/i', $text, $m ) ) {
 			return null;
 		}
-		$open  = preg_match_all( '/<div\b/i', $text );
-		$close = preg_match_all( '/<\/div\s*>/i', $text );
-		if ( false === $open || false === $close ) {
-			return null;
+		$min = $depth;
+		foreach ( $m[0] as $tag ) {
+			$depth += ( '/' === $tag[1] ) ? -1 : 1;
+			$min    = min( $min, $depth );
 		}
-		return $open - $close;
+		return array( 'depth' => $depth, 'min' => $min );
 	}
 
 	/** エラー表示用に、短く切った文字列（改行などは見える形にする） */

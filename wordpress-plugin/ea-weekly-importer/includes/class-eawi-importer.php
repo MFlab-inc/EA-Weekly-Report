@@ -105,9 +105,9 @@ class EAWI_Importer {
 				if ( ! post_type_supports( EAWI_POST_TYPE, 'revisions' ) ) {
 					$r['warnings'][] = 'この投稿タイプではリビジョンが残らない設定です。月号は作れますが、次の週からの取り込みは止まります（取り込み前の内容に戻せなくなるため）';
 				} elseif ( $prev_post ) {
-					$prev_rev = self::revision_info( $prev_post );
-					if ( ! $prev_rev['supported'] ) {
-						$r['warnings'][] = 'リビジョンの設定（前月号で確認）では取り込み前の内容を残せないため、月号は作れますが、次の週からの取り込みは止まります';
+					$prev_keep = wp_revisions_enabled( $prev_post ) ? (int) wp_revisions_to_keep( $prev_post ) : 0;
+					if ( 0 <= $prev_keep && $prev_keep < 2 ) {
+						$r['warnings'][] = sprintf( 'リビジョンの保存数の上限（前月号で確認: %d件）が小さいため、月号は作れますが、次の週からの取り込みは止まる恐れがあります', $prev_keep );
 					}
 				}
 				if ( ! $prev_post ) {
@@ -121,15 +121,16 @@ class EAWI_Importer {
 
 		if ( $target ) {
 			$rev_info = self::revision_info( $target );
-			if ( ! $rev_info['supported'] ) {
-				$blocking[] = $rev_info['problem'];
-			}
-			$tpl = self::template_problem( $target );
+			$tpl      = self::template_problem( $target );
 			if ( null !== $tpl ) {
 				$blocking[] = $tpl;
 			}
 			$sep  = EAWI_Month::find_separator( $month_slug, $target );
 			$plan = EAWI_Splicer::plan( $target->post_content, $src['block'], $ymd, $sep['separator'] );
+			if ( ! $rev_info['supported'] && ! ( $plan['ok'] && 'noop' === $plan['action'] ) ) {
+				// 変更しない（noop）ときは保存しないので、リビジョンの設定は関係ない
+				$blocking[] = $rev_info['problem'];
+			}
 			if ( ! $plan['ok'] ) {
 				$blocking[] = $plan['error'];
 			} else {
@@ -239,15 +240,19 @@ class EAWI_Importer {
 			$back     = get_post( $post_id );
 			$restored = ( $back && $back->post_content === $original );
 			$cache    = self::clear_cache( $post_id );
-			$msg      = $check['error'] . ( $restored
-				? '。記事は取り込み前の内容に戻しました'
-				: sprintf( '。【要確認】取り込み前の内容に戻せませんでした%s。リビジョン（ID %d）から戻してください', is_wp_error( $back_res ) ? '（' . $back_res->get_error_message() . '）' : '', $snap['revision_id'] ) );
+			$snap_ok  = self::revision_holds( $snap['revision_id'], $post_id, $original );
+			if ( $restored ) {
+				$msg = $check['error'] . '。記事は取り込み前の内容に戻しました';
+			} elseif ( $snap_ok ) {
+				$msg = sprintf( '%s。【要確認】取り込み前の内容に戻せませんでした%s。リビジョン（ID %d）から戻してください', $check['error'], is_wp_error( $back_res ) ? '（' . $back_res->get_error_message() . '）' : '', $snap['revision_id'] );
+			} else {
+				$msg = sprintf( '%s。【要確認】取り込み前の内容に戻せませんでした%s。取り込み前の内容のリビジョン（ID %d）も見つかりません。編集画面の「リビジョン」で、残っている版を確かめてください', $check['error'], is_wp_error( $back_res ) ? '（' . $back_res->get_error_message() . '）' : '', $snap['revision_id'] );
+			}
 			return array( 'ok' => false, 'error' => $msg, 'post_id' => $post_id, 'cache' => $cache );
 		}
 
 		// 取り込み前の内容のリビジョンが、保存の後も残っていること（リビジョン数の上限で消されていないか）
-		$kept = get_post( $snap['revision_id'] );
-		$kept = ( $kept && 'revision' === $kept->post_type && (int) $kept->post_parent === $post_id && $kept->post_content === $original );
+		$kept = self::revision_holds( $snap['revision_id'], $post_id, $original );
 		if ( ! $kept ) {
 			$warnings[] = sprintf( '【要確認】取り込み前の内容のリビジョン（ID %d）が、保存の後に見つかりません（リビジョン数の上限で削除された可能性）。取り込み前の内容はリビジョンから戻せません', $snap['revision_id'] );
 		}
@@ -381,6 +386,12 @@ class EAWI_Importer {
 		return array( 'ok' => true, 'revision_id' => (int) $latest->ID );
 	}
 
+	/** リビジョン $rev_id が記事 $post_id のもので、本文が $content のまま残っているか */
+	private static function revision_holds( $rev_id, $post_id, $content ) {
+		$rev = get_post( (int) $rev_id );
+		return ( $rev && 'revision' === $rev->post_type && (int) $rev->post_parent === (int) $post_id && $rev->post_content === $content );
+	}
+
 	/** 最新のリビジョン（自動保存は除く） */
 	private static function latest_revision( $post_id ) {
 		$revs = wp_get_post_revisions( $post_id, array( 'posts_per_page' => 10 ) );
@@ -432,9 +443,11 @@ class EAWI_Importer {
 
 	/**
 	 * リビジョンが取り込み前の内容を残せる設定かを調べる。
-	 * WordPress は保存のたびに新しいリビジョンを作り、保存数の上限（wp_revisions_to_keep）を超えた古いものを
-	 * 消す（自動保存も数に入るが、消されない）。取り込み前のリビジョンと取り込み後のリビジョンの2件が
-	 * 残るには、上限が「2＋自動保存の数」以上（または無制限）である必要がある。
+	 * WordPress は保存のたびに新しいリビジョンを作り、保存数の上限（wp_revisions_to_keep）を超えた分を、
+	 * 古い順（post_date・ID の順）に消す。自動保存も数に入るが、自動保存は消されない。
+	 * 取り込み前のリビジョン P（今の本文と同じ最新のリビジョン、または取り込みの直前に作るもの）が
+	 * 取り込みの保存の後も残るには、上限が「2＋P より後に並ぶ自動保存の数」以上（または無制限）であればよい。
+	 * P の日付は、使い回すならそのリビジョンの post_date、新しく作るなら記事の post_modified になる。
 	 *
 	 * @return array{supported:bool, count:int, keep:int, problem?:string}
 	 */
@@ -445,14 +458,25 @@ class EAWI_Importer {
 		}
 		$keep = (int) wp_revisions_to_keep( $post );
 		if ( $keep >= 0 ) {
-			$autosaves = 0;
-			foreach ( wp_get_post_revisions( $post->ID ) as $rev ) {
-				if ( wp_is_post_autosave( $rev ) ) {
-					$autosaves++;
+			$revs   = wp_get_post_revisions( $post->ID );
+			$latest = null;
+			foreach ( $revs as $rev ) {
+				if ( ! wp_is_post_autosave( $rev ) ) {
+					$latest = $rev;
+					break;
 				}
 			}
-			if ( $keep < 2 + $autosaves ) {
-				return array( 'supported' => false, 'count' => $count, 'keep' => $keep, 'problem' => sprintf( 'リビジョンの保存数の上限（%d件）が小さいため、取り込み前の内容のリビジョンが保存の時に消えてしまいます（自動保存 %d 件を含めて %d 件以上が必要）。取り込みません', $keep, $autosaves, 2 + $autosaves ) );
+			$reuse    = ( $latest && $latest->post_content === $post->post_content );
+			$ref_date = $reuse ? $latest->post_date : $post->post_modified;
+			$ref_id   = $reuse ? (int) $latest->ID : PHP_INT_MAX;
+			$after    = 0;
+			foreach ( $revs as $rev ) {
+				if ( wp_is_post_autosave( $rev ) && ( $rev->post_date > $ref_date || ( $rev->post_date === $ref_date && (int) $rev->ID > $ref_id ) ) ) {
+					$after++;
+				}
+			}
+			if ( $keep < 2 + $after ) {
+				return array( 'supported' => false, 'count' => $count, 'keep' => $keep, 'problem' => sprintf( 'リビジョンの保存数の上限（%d件）が小さいため、取り込み前の内容のリビジョンが、取り込みの保存の時に消えてしまいます（%d件以上が必要）。取り込みません', $keep, 2 + $after ) );
 			}
 		}
 		return array( 'supported' => true, 'count' => $count, 'keep' => $keep );

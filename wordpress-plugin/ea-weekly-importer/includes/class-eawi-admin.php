@@ -205,7 +205,7 @@ class EAWI_Admin {
 		if ( isset( $p['target'] ) ) {
 			$t = $p['target'];
 			self::row( '取り込み先', sprintf( '%s（ID %d、slug %s、状態 %s）', $t['title'], $t['post_id'], $t['slug'], $t['status'] ) );
-			self::row( 'リビジョン', $t['revisions']['supported'] ? sprintf( '残ります（現在 %d 件%s）。更新の直前に、取り込み前の内容をリビジョンとして保存します', $t['revisions']['count'], $t['revisions']['keep'] >= 0 ? sprintf( '、保存数の上限 %d 件', $t['revisions']['keep'] ) : '' ) : '取り込み前の内容を残せない設定です（取り込みません）' );
+			self::row( 'リビジョン', $t['revisions']['supported'] ? sprintf( '残ります（現在 %d 件%s）。更新の直前に、取り込み前の内容をリビジョンとして保存します', $t['revisions']['count'], $t['revisions']['keep'] >= 0 ? sprintf( '、保存数の上限 %d 件', $t['revisions']['keep'] ) : '' ) : '取り込み前の内容を残せない設定です（記事を変える取り込みは行いません）' );
 		}
 		if ( isset( $p['create'] ) ) {
 			$c     = $p['create'];

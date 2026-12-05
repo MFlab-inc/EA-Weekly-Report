@@ -268,6 +268,11 @@ check( $ds['ok'] && 'replace' === $ds['action'] && $parts[0] . $sep . $parts[1] 
 $copy_head = str_replace( 'data-ea-report-meta="ea-weekly-20261207"', '', $b1207 ) . $sep . $nov;
 $ch        = EAWI_Splicer::plan( $copy_head, $b1207, '20261207', $sep );
 check( ! $ch['ok'] && false !== strpos( $ch['error'], 'data-ea-target-start' ), '目印の無い同じ週のコピーが先頭にあれば、追加を止める' );
+$wrapped_div = '<div class="entry-weeks">' . "\n" . $parts[0] . $sep . $parts[1] . "\n</div>";
+$wd          = EAWI_Splicer::plan( $wrapped_div, $b1207, '20261207', $sep );
+check( $wd['ok'] && 'insert' === $wd['action'], '週全体を囲む <div>…</div> がある記事でも追加できる' );
+check( 'noop' === ( EAWI_Splicer::plan( $wrapped_div, $parts[0], '20261130', null )['action'] ?? '' ), '週全体を囲む <div>…</div> がある記事でも、同じ内容なら変更なし' );
+check( ! EAWI_Splicer::plan( $wrapped_div . '</div>', $b1207, '20261207', $sep )['ok'], '囲みの </div> のほかに余った </div> があれば止める' );
 $ng = EAWI_Splicer::plan( $parts[0] . "\n\n" . $parts[1], $b1207, '20261207', $sep );
 check( ! $ng['ok'] && false !== strpos( $ng['error'], 'ありません' ), '週と週の間に区切りが無ければ「ありません」と知らせて止める' );
 
