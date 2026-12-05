@@ -712,6 +712,29 @@ function ruleAppliesThisWeek(rule, targetWeek, sourcesConfig) {
   return matchesRecurringRule(rule, targetWeek.dates.map((d) => d.date));
 }
 
+// 2026-12-05新設（しょうさん決定・案B）: ソースの失敗が「configに記録済みの既知のアクセス拒否」と
+// 一致するかを判定する。access.known_access_block.http_statusと同じステータスで、全対象URLの取得に
+// 失敗した場合だけtrue（1つでも取得できた・別のステータス・ステータス無し[robots不許可や例外]はfalse）
+// 2026-12-05追記（独立レビューの指摘）: 設定の形が崩れている（http_statusが整数でない・欠けている）
+// 場合に、ステータスを持たない失敗（タイムアウト・DNS失敗・robots不許可）までundefined同士の一致で
+// 除外対象になってしまう穴があった。設定検証（validate-official-sources.js）はnpm testでしか走らない
+// ため、この関数自身も安全側（除外しない）に倒す
+export function isKnownAccessBlockFailure(result, source) {
+  const kab = source?.access?.known_access_block;
+  if (!kab || !Number.isInteger(kab.http_status) || !result || result.ok || result.skipped) return false;
+  const fetched = result.fetched || [];
+  return fetched.length > 0 && fetched.every((f) => f.ok === false && typeof f.status === 'number' && f.status === kab.http_status);
+}
+
+// 2026-12-05新設（しょうさん指示: 例外の見直し条件を設定に残す）: known_access_block.review_after
+// （YYYY-MM-DD、日本の暦日）以降の生成で、まだ既知のアクセス拒否として除外している場合は、
+// 通常のWARNとは別に見直しを求める強いWARNを出す（ca_boc_speeches: 2026-12-05から4回分の
+// 週次生成[12/5・12/12・12/19・12/26]で403が続いた場合、次の2027-01-02の生成で出る）
+export function knownAccessBlockReviewDue(source, collectionDate) {
+  const ra = source?.access?.known_access_block?.review_after;
+  return typeof ra === 'string' && typeof collectionDate === 'string' && collectionDate >= ra;
+}
+
 export function computeRecurringChecksStatus(results, importanceRules, targetWeek, sourcesConfig) {
   return (importanceRules?.recurring_checks || []).map((rule) => {
     const appliesThisWeek = ruleAppliesThisWeek(rule, targetWeek, sourcesConfig);
@@ -762,19 +785,26 @@ export async function runChecks({ sourcesConfig, importanceRules, eventNames, ta
     }
   }
 
+  const sourceById = new Map(sourcesConfig.sources.map((s) => [s.id, s]));
   const failures = results
     .filter((r) => !r.skipped && !r.ok)
-    .map((r) => ({
-      sourceId: r.id,
-      // 2026-10-12追加（しょうさん指摘）: decideRunOutcome()のWARN/HOLD文言へ個別ソースの
-      // 失敗理由を含められるようにする（us_censusセンチネルの「別の年を表示している疑い」等）
-      reason: r.reason,
-      expected: isExpectedThisWeek({
-        annualConfigHasTargetWeek: r.annualConfigHasTargetWeek,
-        recurringCheckMatches: r.recurringCheckMatches,
-        ffHintPresent: false,
-      }),
-    }));
+    .map((r) => {
+      const knownAccessBlock = isKnownAccessBlockFailure(r, sourceById.get(r.id));
+      return {
+        sourceId: r.id,
+        // 2026-10-12追加（しょうさん指摘）: decideRunOutcome()のWARN/HOLD文言へ個別ソースの
+        // 失敗理由を含められるようにする（us_censusセンチネルの「別の年を表示している疑い」等）
+        reason: knownAccessBlock
+          ? `既知のアクセス拒否として同時失敗の判定から除外（config: access.known_access_block、${sourceById.get(r.id).access.known_access_block.since}〜）: ${r.reason}`
+          : r.reason,
+        knownAccessBlock,
+        expected: isExpectedThisWeek({
+          annualConfigHasTargetWeek: r.annualConfigHasTargetWeek,
+          recurringCheckMatches: r.recurringCheckMatches,
+          ffHintPresent: false,
+        }),
+      };
+    });
 
   // 2026-10-17新設（しょうさん指摘、10/19週パイプライン失敗対応）: structural_health_sentinel
   // ソース（us_census等、kinds:[]でコンテンツ掲載に一切寄与しない）の失敗は、decideRunOutcome()の
@@ -788,8 +818,33 @@ export async function runChecks({ sourcesConfig, importanceRules, eventNames, ta
     sourcesConfig.sources.filter((s) => s.structural_health_sentinel).map((s) => s.id)
   );
   const sentinelFailures = failures.filter((f) => sentinelSourceIds.has(f.sourceId));
-  const coverageFailures = failures.filter((f) => !sentinelSourceIds.has(f.sourceId));
-  const outcome = combineOutcomes(decideRunOutcome(coverageFailures), decideRunOutcome(sentinelFailures));
+  // 2026-12-05新設（しょうさん決定・案B、12/7週の生成失敗[Issue #69]対応）: access.known_access_block
+  // を設定したソース（ca_boc_speeches: bankofcanada.ca全体がGitHub Actionsからの取得にAkamaiの
+  // 403を返す。UA偽装等の回避はしない方針）が、設定どおりのHTTPステータスで全対象URLの取得に
+  // 失敗した場合に限り、「2件以上同時失敗＝無条件HOLD」のカウントから除外し、1件ずつ単独で判定する
+  // （見込みが無ければWARN。WARN文言は残る）。センチネル除外と同じ考え方で、恒常的な既知の失敗が
+  // 無関係の失敗1件と結託して誤ってHOLD化するのを防ぐ。それ以外の失敗（例: ブロック解消後の
+  // 抽出失敗・別のHTTPステータス・タイムアウト）は通常どおり同時失敗のカウントに含める
+  const knownBlockFailures = failures.filter((f) => f.knownAccessBlock && !sentinelSourceIds.has(f.sourceId));
+  const coverageFailures = failures.filter((f) => !sentinelSourceIds.has(f.sourceId) && !f.knownAccessBlock);
+  const outcome = combineOutcomes(
+    decideRunOutcome(coverageFailures),
+    decideRunOutcome(sentinelFailures),
+    ...knownBlockFailures.map((f) => decideRunOutcome([f]))
+  );
+  // known_access_blockを設定したままのソースが取得に成功した場合（抽出の成否は問わず、1つでも
+  // 対象URLを取得できた場合）は、ブロック解消の可能性を知らせる（設定を残したままにすると、
+  // 将来また同じステータスが出たときに同時失敗の判定から外れ続けるため）
+  const accessBlockRecoveredNotices = results
+    .filter((r) => !r.skipped && sourceById.get(r.id)?.access?.known_access_block && (r.fetched || []).some((f) => f.ok))
+    .map((r) => `既知のアクセス拒否の解消の可能性: ${r.id} はconfigでaccess.known_access_block（${sourceById.get(r.id).access.known_access_block.since}〜）を設定済みだが、今回は取得に成功した。継続して成功するなら設定の削除を検討してください`);
+  // 見直し期限（review_after）を過ぎても既知のアクセス拒否として除外し続けている場合の強いWARN
+  const accessBlockReviewNotices = knownBlockFailures
+    .filter((f) => knownAccessBlockReviewDue(sourceById.get(f.sourceId), targetWeek.collectionDate))
+    .map((f) => {
+      const kab = sourceById.get(f.sourceId).access.known_access_block;
+      return `【要判断】既知のアクセス拒否の見直し期限超過: ${f.sourceId} は${kab.since}から${kab.http_status}が続いており、見直し期限（${kab.review_after}）を過ぎた。例外を続けるか（review_afterを延長）、外すか、別の対処をとるかを判断してください（config/official-sources.jsonのaccess.known_access_block、ops/SATURDAY_AUDIT.md参照）`;
+    });
 
   const residualWarnings = sourcesConfig.sources
     .filter((s) => s.type === 'annual_schedule_config')
@@ -820,7 +875,7 @@ export async function runChecks({ sourcesConfig, importanceRules, eventNames, ta
 
   // 2026-11-14追加（BOEの表示ウィンドウ直前の見出し読み飛ばし対応）: 構造的失敗ではない
   // 情報WARN（checkWeeklyScrapeSourceのextractorWarnings）をソース横断でフラットに集める
-  const extractorWarnings = results.flatMap((r) => r.extractorWarnings || []);
+  const extractorWarnings = [...results.flatMap((r) => r.extractorWarnings || []), ...accessBlockRecoveredNotices, ...accessBlockReviewNotices];
 
   return {
     targetWeek: { start: targetWeek.targetWeekStart, end: targetWeek.targetWeekEnd },

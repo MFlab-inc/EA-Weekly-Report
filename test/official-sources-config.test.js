@@ -84,3 +84,30 @@ test('validateOfficialSources: kinds:[]は通常エラーだが、structural_hea
   });
   assert.deepEqual(withFlag, []);
 });
+
+// 2026-12-05新設（しょうさん決定・案B）: access.known_access_blockの形の検証
+test('validateOfficialSources: access.known_access_blockの形が崩れていればエラーを返す', () => {
+  const src = (kab, type = 'weekly_scrape') => ({
+    sources: [{
+      id: 'x', name_ja: 'x', status: 'active', type, kinds: ['official_speech'],
+      access: { targets: [{ label: 'a', url: 'https://example.invalid/' }], known_access_block: kab },
+      announce_time_by_kind: { official_speech: { tz: 'UTC', local_time: '00:00' } },
+      ...(type === 'annual_schedule_config' ? { schedule: [], residual_monitor_weeks: 4 } : {}),
+    }],
+  });
+  const ok = { http_status: 403, since: '2026-12-05', review_after: '2027-01-02', note: '根拠' };
+  assert.deepEqual(validateOfficialSources(src(ok)), []);
+  const errs = validateOfficialSources(src({ http_status: '403', since: '12/05', note: '' }));
+  assert.equal(errs.length, 4, JSON.stringify(errs)); // http_status・since・note・review_after
+  assert.ok(validateOfficialSources(src(ok, 'annual_schedule_config')).some((e) => /weekly_scrapeのソースにのみ/.test(e)));
+  // 見直し期限が無い・sinceより前の例外は作れない（しょうさん指示2026-12-05）
+  assert.ok(validateOfficialSources(src({ ...ok, review_after: undefined })).some((e) => /review_after/.test(e)));
+  assert.ok(validateOfficialSources(src({ ...ok, review_after: '2026-12-01' })).some((e) => /review_after/.test(e)));
+});
+
+test('config: ca_boc_speeches は既知のアクセス拒否（403、2026-12-05〜）として記録されている', () => {
+  const boc = loadConfig().sources.find((s) => s.id === 'ca_boc_speeches');
+  assert.equal(boc.access.known_access_block.http_status, 403);
+  assert.equal(boc.access.known_access_block.since, '2026-12-05');
+  assert.equal(boc.access.known_access_block.review_after, '2027-01-02'); // 12/5〜12/26の4回の生成で403が続いたら次で見直し
+});

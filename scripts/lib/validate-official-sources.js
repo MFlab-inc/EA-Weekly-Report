@@ -38,6 +38,19 @@ function validateOfficialSources(config) {
       if (!Array.isArray(s.schedule)) errors.push(`${tag} scheduleは配列が必須です（空配列可）`);
       if (typeof s.residual_monitor_weeks !== 'number') errors.push(`${tag} residual_monitor_weeksが必須です`);
     }
+    // 2026-12-05新設（しょうさん決定・案B）: 既知のアクセス拒否の記録。harness.mjsの
+    // isKnownAccessBlockFailureが参照するため、形が崩れていると除外判定が黙って効かなくなる
+    const kab = s.access?.known_access_block;
+    if (kab !== undefined) {
+      if (s.type !== 'weekly_scrape') errors.push(`${tag} access.known_access_blockはweekly_scrapeのソースにのみ設定できます`);
+      if (!Number.isInteger(kab?.http_status) || kab.http_status < 400 || kab.http_status > 599) errors.push(`${tag} access.known_access_block.http_statusは400〜599の整数が必要です`);
+      if (typeof kab?.since !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(kab.since)) errors.push(`${tag} access.known_access_block.sinceはYYYY-MM-DD形式が必要です`);
+      if (typeof kab?.note !== 'string' || kab.note.trim() === '') errors.push(`${tag} access.known_access_block.note（確認日・根拠）が必要です`);
+      // 見直し条件（しょうさん指示2026-12-05）: 期限の無い例外を作らない
+      if (typeof kab?.review_after !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(kab.review_after) || (typeof kab?.since === 'string' && kab.review_after <= kab.since)) {
+        errors.push(`${tag} access.known_access_block.review_after（見直し期限、sinceより後のYYYY-MM-DD）が必要です`);
+      }
+    }
     if (s.type === 'weekly_scrape' && s.status !== 'pending_recon') {
       if (!s.access || !Array.isArray(s.access.targets)) errors.push(`${tag} access.targetsが必須です`);
     }
