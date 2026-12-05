@@ -1,0 +1,23 @@
+=== EA週報 取り込み ===
+Requires at least: 6.0
+Tested up to: 7.1
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPL-2.0-or-later
+
+GitHub（MFlab-inc/EA-Weekly-Report）で公開している週報HTMLを、管理画面のボタン操作で月ごとの記事へ取り込みます。
+
+== 説明 ==
+
+* 管理画面「ツール ＞ EA週報を取り込む」（管理者のみ）。
+* 取得先は https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/ の固定のファイル（data/ledger/YYYY-MM-DD.json と output/ea-weekly-YYYYMMDD.html）だけです。パスワードやトークンは使いません。
+* 確認画面で、台帳の判定（PUBLISH_READY のときだけ取り込める）・生成日時・★★★の件数・発表枠・処理内容を確かめてから取り込みます。
+* 月号は週の月曜日の月で決まります（11/30週は11月号）。同じ週があればその週だけを差し替え、無ければ新しい週が上の並びを保つ位置（通常は先頭）に区切りごと追加します。ほかの週には触れません。
+* 保存はリビジョンが残る通常の更新です。WP Fastest Cache があれば、その記事のキャッシュを削除します（wpfc_clear_post_cache_by_id）。
+
+詳しい導入手順・試験手順は、リポジトリの docs/wordpress-importer-guide.md を参照してください。
+
+== 変更履歴 ==
+
+= 1.0.0 =
+* 最初の版。
