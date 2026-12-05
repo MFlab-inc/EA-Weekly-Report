@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       EA週報 取り込み
  * Description:       GitHub（MFlab-inc/EA-Weekly-Report）で公開している週報HTMLを、管理画面のボタン操作で月ごとの記事（投稿タイプ report）へ取り込みます。取得先は raw.githubusercontent.com の固定パスだけです。
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            MFlab
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EAWI_VERSION', '1.0.0' );
+define( 'EAWI_VERSION', '1.0.1' );
 
 /** 取得先（固定）。週の日付以外は変えられない。 */
 define( 'EAWI_RAW_BASE', 'https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/' );

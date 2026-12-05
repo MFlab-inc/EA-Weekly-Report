@@ -5,7 +5,7 @@
 - WordPress の側から GitHub の公開ファイルを取りに行きます。GitHub Actions からサイトへ書き込む方式ではありません。
   - そのため、Xserver の「国外アクセス制限」（海外から REST API への書き込み制限）の影響を受けません。
   - Secrets・パスワード・トークンは使いません。
-- 配布ファイル: `wordpress-plugin/dist/ea-weekly-importer-1.0.0.zip`（ソースは `wordpress-plugin/ea-weekly-importer/`）
+- 配布ファイル: `wordpress-plugin/dist/ea-weekly-importer-1.0.1.zip`（ソースは `wordpress-plugin/ea-weekly-importer/`）
 
 ## 1. 何をするか
 
@@ -53,12 +53,25 @@
 
 ## 2. 導入手順
 
-1. `ea-weekly-importer-1.0.0.zip` をダウンロードする（GitHub のPRの「Files changed」、またはこのリポジトリの `wordpress-plugin/dist/`）
+1. `ea-weekly-importer-1.0.1.zip` をダウンロードする（GitHub のPRの「Files changed」、またはこのリポジトリの `wordpress-plugin/dist/`）
 2. WordPress 管理画面「プラグイン ＞ 新規追加 ＞ プラグインのアップロード」で zip を選び、「今すぐインストール」→「有効化」
 3. 「ツール」メニューに「EA週報を取り込む」が出ることを確認する
 4. 週の一覧が出ることを確認する
    - 出ない場合は、サーバーから GitHub へ接続できていない可能性があります。
    - 画面の「週の一覧をGitHubから読み直す」を押しても出なければ、Xserver のサーバー側の外向き通信の設定を確認してください。この点は、こちらの環境からは確かめられていません。
+
+### 新しい版への入れ替え
+
+1. 新しい版の zip（例: `ea-weekly-importer-1.0.1.zip`）を、上の2と同じく「プラグインのアップロード」で選んで「今すぐインストール」を押します。
+2. すでに入っている版との比較が表示されるので、置き換えるボタン（「現在のものをアップロードしたもので置き換える」）を押します。
+3. 「プラグイン」の一覧で、「EA週報 取り込み」の版が新しくなっていることを確かめます。
+
+このプラグインは設定を保存していないため、入れ替えで記事や設定が変わることはありません。
+
+### 変更履歴
+
+- 1.0.1: 月号を新しく作るときの確認画面に、PHPの警告（`Undefined array key "position"`）が出ていたのを修正。取り込みの動作は変わりません。
+- 1.0.0: 最初の版。
 
 動作条件は、WordPress 6.0 以上・PHP 7.4 以上です。結合テストは WordPress 7.1.5（日本語版）・PHP 8.3・WP Fastest Cache 1.5.5 で行いました。
 

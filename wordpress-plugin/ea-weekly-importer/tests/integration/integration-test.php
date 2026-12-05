@@ -12,6 +12,17 @@
 // wp eval-file はファイルを関数の中で実行するため、結果は $GLOBALS に明示的に持つ
 $GLOBALS['eawi_results'] = array();
 $GLOBALS['eawi_failed']  = 0;
+// プラグインのファイルで出たPHPの警告・注意をすべて記録する（最後に0件であることを確かめる）
+$GLOBALS['eawi_php_warnings'] = array();
+error_reporting( E_ALL );
+set_error_handler(
+	function ( $no, $str, $file, $line ) {
+		if ( false !== strpos( $file, '/plugins/ea-weekly-importer/' ) ) {
+			$GLOBALS['eawi_php_warnings'][] = basename( $file ) . ":$line $str";
+		}
+		return false;
+	}
+);
 function t( $ok, $name, $detail = '' ) {
 	$GLOBALS['eawi_results'][] = ( $ok ? 'OK   ' : 'NG   ' ) . $name . ( $detail ? ' — ' . $detail : '' );
 	if ( ! $ok ) {
@@ -349,6 +360,20 @@ ob_start();
 EAWI_Admin::render();
 $form = ob_get_clean();
 t( $weeks && preg_match( '/<option value="([0-9-]+)"([^>]*)>([^<]*)<\/option>/u', $form, $om ) && $om[1] === $weeks[0] && false !== strpos( $om[2], 'selected' ) && false !== strpos( $om[3], '（最新）' ), 'S18 最初の画面: 最新の週が初期値で「（最新）」と表示される', $om[0] ?? '' );
+
+// S19: 本番モードで月号を新しく作るときの確認画面（前月号が無い9月号）を管理画面として描画する
+wp_set_current_user( 1 );
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST                     = array( 'eawi_step' => 'prepare', '_wpnonce' => wp_create_nonce( 'eawi_prepare' ), 'eawi_week' => '2026-09-28', 'eawi_mode' => 'auto' );
+$_REQUEST                  = $_POST;
+$w0                        = count( $GLOBALS['eawi_php_warnings'] );
+ob_start();
+EAWI_Admin::render();
+$html19 = ob_get_clean();
+t( false !== strpos( $html19, '新しい月号の本文をこの週にします' ) && false !== strpos( $html19, 'name="eawi_status" value="publish"' ) && false === stripos( $html19, 'Undefined' ) && count( $GLOBALS['eawi_php_warnings'] ) === $w0, 'S19 月号を作るときの確認画面（下書き／公開の選択）を、PHPの警告なしで表示する', implode( ' | ', array_slice( $GLOBALS['eawi_php_warnings'], $w0 ) ) );
+$_POST = $_REQUEST = array();
+
+t( 0 === count( $GLOBALS['eawi_php_warnings'] ), '全体: プラグインのPHPの警告・注意が0件', implode( ' | ', array_slice( $GLOBALS['eawi_php_warnings'], 0, 5 ) ) );
 
 $n = count( $GLOBALS['eawi_results'] );
 if ( $n < 50 ) {
