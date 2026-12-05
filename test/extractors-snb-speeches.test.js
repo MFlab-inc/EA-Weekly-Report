@@ -55,3 +55,29 @@ test('resolveOfficialBySurname: マルタン副議長が正しくdeputy_governor
   assert.ok(martin, 'Antoine Martinがofficials.jsonのSNB副議長と一致しない');
   assert.equal(martin.role_rank, 'deputy_governor');
 });
+
+// 2026-12-05追加（しょうさん依頼、12/7週の生成失敗[Issue #69]の回帰テスト）。fixtureは同日に
+// SNB公式講演RSSを取得した実データそのまま。cb:名前空間（話者・役職・実施日時）が無くなり、
+// <title>「YYYY-MM-DD - 演題」と<dc:date>だけの形式に変わっていた
+test('extractSnbSpeeches: cb:名前空間の無い新形式（2026-12-05実データ）を構造的失敗にせず読み取る', () => {
+  const r = extractSnbSpeeches(fx('snb_speeches', 'speeches_rss-2026-12-05-new-format.xml'));
+  assert.equal(r.ok, true, r.reason);
+  // 10件中、記者会見の冒頭発言3件（/speeches-restricted/）を除いた7件
+  assert.equal(r.items.length, 7);
+  const first = r.items[0];
+  assert.equal(first.title, 'Transmission and conduct of monetary policy in Switzerland'); // 日付の前置きを外す
+  assert.equal(first.pubDateRaw, '2026-11-05T12:40:00Z');
+  // 新形式では話者が分からないため推測で補わない（build-ledger.jsの安全側フォールバック[★★＋WARN]に委ねる）
+  assert.ok(r.items.every((i) => i.speakerLastName === null));
+});
+
+test('extractSnbSpeeches: 新形式でも記者会見の冒頭発言（snb_policy_rateがpress_conferenceとして掲載）は除外する', () => {
+  const r = extractSnbSpeeches(fx('snb_speeches', 'speeches_rss-2026-12-05-new-format.xml'));
+  assert.ok(!r.items.some((i) => /news conference/i.test(i.title)), JSON.stringify(r.items));
+});
+
+test('extractSnbSpeeches: 新形式で<title>と<dc:date>を持つitemが1件も無い場合は構造的失敗を返す', () => {
+  const r = extractSnbSpeeches('<rss><channel><item><link>https://www.snb.ch/x</link></item></channel></rss>');
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /<title>と<dc:date>を持つ<item>が1件も見つからない/);
+});

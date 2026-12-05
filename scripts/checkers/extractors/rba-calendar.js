@@ -109,13 +109,15 @@ function extractSpeakerName(headlineText) {
 // 戻り値: { ok: true, items: [{ title, utcInstant, speakerLastName }] } または { ok: false, reason }
 function extractRbaCalendar(html) {
   const items = [];
-  let speechArticleCount = 0;
+  let speechesCategoryArticleCount = 0; // event-category-speechesの<article>（記者会見を含む）
+  let speechArticleCount = 0; // そのうち記者会見を除いた講演等
   let m;
   ARTICLE_RE.lastIndex = 0;
   while ((m = ARTICLE_RE.exec(html))) {
     const [, attrs, body] = m;
     const openTag = `<article${attrs}>`;
     if (!SPEECHES_CATEGORY_RE.test(openTag)) continue; // event-category-speeches以外（決定発表・出版物等）は対象外
+    speechesCategoryArticleCount += 1;
     if (MEDIA_CONFERENCE_CLASS_RE.test(openTag)) continue; // 政策決定後の記者会見は既存au_rba（年次確定schedule）が別途担当
     speechArticleCount += 1;
 
@@ -152,8 +154,18 @@ function extractRbaCalendar(html) {
     });
   }
 
-  if (speechArticleCount === 0) {
+  if (speechesCategoryArticleCount === 0) {
     return { ok: false, reason: 'event-category-speechesの<article>要素が1件も見つからない。サイト構造変化の疑い' };
+  }
+  // 2026-12-05追加（しょうさん依頼、12/7週の生成失敗[Issue #69]の原因調査）: 講演予定が本当に
+  // 1件も無い時期（実例: 2026-12-05時点、12/8の政策決定後記者会見しか掲載されていなかった）を
+  // 「構造変化」と誤判定してフェールクローズしていた。ページ構造が健在であること
+  // （event-category-speechesの<article>＝記者会見が存在する。このページは1年以上先まで年8回の
+  // 会合と記者会見を常時掲載するため、構造が健在なら必ず1件以上ある）を確認できた場合に限り、
+  // 「講演予定なし」の正常な0件として扱う。event-category-speeches自体が1件も無い場合は従来どおり
+  // 構造的失敗とする（上の分岐）
+  if (speechArticleCount === 0) {
+    return { ok: true, items: [] };
   }
   if (items.length === 0) {
     return {

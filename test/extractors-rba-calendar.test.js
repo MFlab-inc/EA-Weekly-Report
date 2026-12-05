@@ -151,3 +151,22 @@ test('extractSpeakerName: "by"/"with"直後・カンマまたは" at "手前ま�
   assert.equal(extractSpeakerName('Fireside Chat with Christopher Kent, Assistant Governor, at Conference'), 'Christopher Kent');
   assert.equal(extractSpeakerName('Monetary Policy Board Meeting'), null);
 });
+
+// 2026-12-05追加（しょうさん依頼、12/7週の生成失敗[Issue #69]の回帰テスト）。fixtureは同日に
+// RBA公式予定表ページを取得した実データそのまま（12/8の政策決定後記者会見のみがevent-category-
+// speechesに掲載され、講演予定は1件も無かった）。従来はこれを「構造変化」と誤判定してフェールクローズし、
+// 他の2ソースの失敗と合わせて「3件同時失敗＝広域障害の疑い」でHOLDになっていた
+test('extractRbaCalendar: 講演予定が無く記者会見だけが掲載されている時期は正常な0件（ok:true）を返す（2026-12-05実データ）', () => {
+  const html = readFileSync(join(__dirname, 'fixtures', 'official-sources', 'au_rba_calendar', 'coming-up-2026-12-05-no-speeches.html'), 'utf8');
+  assert.match(html, /event-type-media-conference/); // 構造が健在である（記者会見が掲載されている）ことの前提確認
+  const r = extractRbaCalendar(html);
+  assert.equal(r.ok, true, r.reason);
+  assert.deepEqual(r.items, []);
+});
+
+test('extractRbaCalendar: 記者会見（event-category-speeches）しか無い最小入力も正常な0件として扱う', () => {
+  const html = '<article class="item event-category-speeches event-type-media-conference media-conference"><h4 class="heading" itemprop="headline">Monetary Policy Decision</h4><time class="datetime" datetime="2026-12-08T15:30+11:00"><span class="date">8 December 2026</span><span class="time">3.30 pm AEDT</span></time></article>';
+  const r = extractRbaCalendar(html);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.items, []);
+});

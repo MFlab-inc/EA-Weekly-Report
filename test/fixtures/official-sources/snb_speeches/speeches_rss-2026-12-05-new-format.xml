@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" version="2.0">
+  <channel>
+    <atom:link href="https://www.snb.ch/en/news-publications/speeches" rel="self" type="application/rss+xml" />
+    <title>Speeches</title>
+    <link>https://www.snb.ch/en/news-publications/speeches</link>
+    <description>Swiss National Bank (SNB): Recent speeches</description>
+    <dc:publisher>SNB</dc:publisher>
+    <dc:date>2026-12-05T05:20:59Z</dc:date>
+    <dc:rights>Copyright © Swiss National Bank, Zurich (Switzerland) 2026</dc:rights>
+    <dcterms:created>2026-12-05T05:20:59Z</dcterms:created>
+    <dcterms:license>https://www.snb.ch/en/srv/disclaimer</dcterms:license>
+    <item>
+      <title>2026-11-05 - Transmission and conduct of monetary policy in Switzerland</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20261105_msl</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20261105_msl</guid>
+      <dc:date>2026-11-05T12:40:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-10-29 - Liquidity against collateral: the SNB's approach</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20261029_gpetmo</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20261029_gpetmo</guid>
+      <dc:date>2026-10-29T17:30:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-10-01 - Tenth Karl Brunner Distinguished Lecture - Introduction of Mario Draghi</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20261001_msl</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20261001_msl</guid>
+      <dc:date>2026-10-01T15:30:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-09-24 - Introductory remarks, news conference</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches-restricted/ref_20260924_mslanmargpe</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches-restricted/ref_20260924_mslanmargpe</guid>
+      <dc:date>2026-09-24T08:00:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-08-26 - Monetary policy and financial stability at the SNB: the role of macroprudential tools</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260826_anmar</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260826_anmar</guid>
+      <dc:date>2026-08-26T16:15:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-06-18 - Introductory remarks, news conference</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches-restricted/ref_20260618_mslanmargpe</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches-restricted/ref_20260618_mslanmargpe</guid>
+      <dc:date>2026-06-18T08:00:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-04-24 - The SNB - firmly anchored even in turbulent times</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260424_jsb</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260424_jsb</guid>
+      <dc:date>2026-04-24T08:00:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-04-24 - Comments on Swiss monetary policy</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260424_msl</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260424_msl</guid>
+      <dc:date>2026-04-24T08:00:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-04-16 - Swipe, scan, tap: the cashless payments market</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260416_gpetmo</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches/2026/ref_20260416_gpetmo</guid>
+      <dc:date>2026-04-16T16:00:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+    <item>
+      <title>2026-03-19 - Introductory remarks, news conference</title>
+      <link>https://www.snb.ch/en/publications/communication/speeches-restricted/ref_20260319_mslanmargpe</link>
+      <guid>https://www.snb.ch/en/publications/communication/speeches-restricted/ref_20260319_mslanmargpe</guid>
+      <dc:date>2026-03-19T09:00:00Z</dc:date>
+      <dc:language>en</dc:language>
+    </item>
+  </channel>
+</rss>

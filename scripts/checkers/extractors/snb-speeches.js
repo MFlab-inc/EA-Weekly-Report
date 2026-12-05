@@ -18,12 +18,49 @@
 // 対象とする（Chairman of the Governing Board / Vice Chairman of the Governing Board /
 // Member of the Governing Boardのいずれか）。
 
+//
+// 2026-12-05追加（しょうさん依頼、12/7週の生成失敗[Issue #69]の原因調査）: 2026-11-21〜11-28の間に
+// フィード形式が変わり、cb:名前空間（cb:occurrenceDate・cb:nameAsWritten・cb:jobTitle）が
+// 無くなった（2026-12-05実測: 各itemは<title>「YYYY-MM-DD - 演題」・<link>・<guid>・<dc:date>・
+// <dc:language>のみ）。この新形式では話者・役職がフィードから分からないため、Governing Board
+// 以外（Bank Council）の話者を見分けられない。話者を推測で補わず、speakerLastName:nullとして渡し、
+// 話者解決は既存の安全側フォールバック（build-ledger.js、★★＋WARN）に委ねる。
+// 金融政策評価の記者会見の冒頭発言（/speeches-restricted/配下、演題"Introductory remarks, news
+// conference"）は、snb_policy_rate（event-scheduleページ）がpress_conferenceとして時刻付きで
+// 別途掲載するため除外する（二重掲載防止）。
+// なお、このフィードは実施済みの講演を掲載するもので（2026-12-05時点の10件はすべて過去日付）、
+// 既刊の週次レポートにこのソース由来のイベントが載ったことは無い。
+const NEW_FORMAT_TITLE_RE = /^\d{4}-\d{2}-\d{2}\s+-\s+(.+)$/;
+
+function extractNewFormatItem(block) {
+  const titleM = /<title>([^<]*)<\/title>/.exec(block);
+  const dcDateM = /<dc:date>([^<]+)<\/dc:date>/.exec(block);
+  if (!titleM || !dcDateM) return null;
+  const linkM = /<link>([^<]*)<\/link>/.exec(block);
+  const link = linkM ? linkM[1].trim() : '';
+  const rawTitle = titleM[1].trim();
+  const t = NEW_FORMAT_TITLE_RE.exec(rawTitle);
+  const title = t ? t[1].trim() : rawTitle;
+  const isNewsConference = link.includes('/speeches-restricted/') || /news conference/i.test(title);
+  return { title, pubDateRaw: dcDateM[1].trim(), isNewsConference };
+}
+
 function extractSnbSpeeches(xml) {
   const items = [];
   const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/g;
+  const hasCbFields = /<cb:jobTitle>/.test(xml);
+  let newFormatCount = 0;
   let m;
   while ((m = itemRe.exec(xml))) {
     const block = m[1];
+    if (!hasCbFields) {
+      const nf = extractNewFormatItem(block);
+      if (!nf) continue;
+      newFormatCount += 1;
+      if (nf.isNewsConference) continue;
+      items.push({ speakerLastName: null, title: nf.title, pubDateRaw: nf.pubDateRaw });
+      continue;
+    }
     const titleM = /<title>([^<]*)<\/title>/.exec(block);
     const dateM = /<cb:occurrenceDate>([^<]+)<\/cb:occurrenceDate>/.exec(block);
     const nameM = /<cb:nameAsWritten>([^<]+)<\/cb:nameAsWritten>/.exec(block);
@@ -37,6 +74,13 @@ function extractSnbSpeeches(xml) {
       title: titleM[1].trim(),
       pubDateRaw: dateM[1].trim(),
     });
+  }
+  if (!hasCbFields) {
+    // 新形式: <title>「YYYY-MM-DD - 演題」と<dc:date>を持つitemが1件も無ければ構造的失敗
+    if (newFormatCount === 0) {
+      return { ok: false, reason: 'public/rss/en/speechesに<title>と<dc:date>を持つ<item>が1件も見つからない。フィード構造変化の疑い' };
+    }
+    return { ok: true, items };
   }
   if (items.length === 0) {
     return { ok: false, reason: 'public/rss/en/speechesにGoverning Board話者のcb:speechを持つ<item>が1件も見つからない。フィード構造変化の疑い' };

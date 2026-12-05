@@ -1,122 +1,53 @@
-# 一時調査ワークフロー（2026-12-05作成、しょうさん依頼: 12/7週の生成失敗[Issue #69]の原因調査）。
-# 失敗した3ソース（au_rba_calendar・ca_boc_speeches・snb_speeches）を本番と同じ取得経路で再実行し、
-# 生の応答（ステータス・主要ヘッダー・本文）をartifactへ保存する。あわせて公式時刻の照合用ページも保存する。
-# data/・config/・output/への書き込みは一切しない。作業用ブランチへのpushでのみ動く（確認後に削除する）。
+# 一時調査ワークフロー（2026-12-05作成、しょうさん依頼: 12/7週の生成失敗[Issue #69]の修正確認）。
+# 作業用ブランチのコードで12/7週をdry-run（本番パス[data/ledger/・output/]には書き込まない）し、
+# gate判定・件数・発表枠・meta.warnings全文・中銀イベントの時刻をログへ出す。
+# 作業用ブランチへのpushでのみ動く（確認後に削除する）。
 name: recon-cb-speeches
 on:
   push:
     branches: [claude/ea-weekly-report-automation-lw6cio]
     paths: ['.github/workflows/recon-cb-speeches.yml']
 jobs:
-  recon:
+  dryrun:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: '20' }
       - run: npm ci
-      - name: 本番と同じ経路（checkWeeklyScrapeSource）で3ソースを再実行
+      - run: npx playwright install --with-deps chromium
+      - name: dry-run（12/5生成をシミュレート＝12/7週）
         continue-on-error: true
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: node scripts/check/dry-run-week.mjs --now 2026-12-05 --out-dir phase1-out/dry-run
+      - name: 結果の要約をログへ
         run: |
-          cat > ./_recon_rerun.mjs <<'JS'
-          import { readFileSync } from 'node:fs';
-          import { checkWeeklyScrapeSource, USER_AGENT } from './scripts/checkers/harness.mjs';
-          import { createRequire } from 'node:module';
-          const require = createRequire(import.meta.url);
-          const { createRobotsChecker } = require('./scripts/lib/robots.js');
-          const { getTargetWeek } = require('./scripts/lib/dates.js');
-          const cfg = JSON.parse(readFileSync('config/official-sources.json', 'utf8'));
-          const eventNames = JSON.parse(readFileSync('config/event-names.json', 'utf8')).entries;
-          const importanceRules = JSON.parse(readFileSync('config/importance-rules.json', 'utf8'));
-          const targetWeek = getTargetWeek();
-          console.log('targetWeek', targetWeek.targetWeekStart, targetWeek.targetWeekEnd);
-          const robotsChecker = createRobotsChecker({ userAgent: USER_AGENT });
-          for (const id of ['au_rba_calendar', 'ca_boc_speeches', 'snb_speeches', 'au_rba_speeches', 'snb_policy_rate']) {
-            const src = cfg.sources.find((s) => s.id === id);
-            const r = await checkWeeklyScrapeSource(src, targetWeek, { fetchImpl: fetch, robotsChecker, eventNames, importanceRules });
-            const { matchedRows, rows, ...rest } = r;
-            console.log(`### ${id}:`, JSON.stringify({ ok: r.ok, reason: r.reason, fetched: r.fetched, foundKinds: r.foundKinds, rowCount: (r.rows || r.matchedRows || []).length }));
+          cat > ./_recon_summary.cjs <<'JS'
+          const fs = require('fs');
+          const { ledgerToWeekInput } = require('./scripts/render/ledger-to-week-input.js');
+          const L = JSON.parse(fs.readFileSync('phase1-out/dry-run/ledger-2026-12-07.json', 'utf8'));
+          const G = JSON.parse(fs.readFileSync('phase1-out/dry-run/gate-result-2026-12-07.json', 'utf8'));
+          console.log('GATE decision:', G.decision);
+          for (const c of G.checks) console.log('  check', c.name || c.id, 'ERROR=' + (c.errors || []).length, 'WARNING=' + (c.warnings || []).length, JSON.stringify(c.errors || []));
+          console.log('volume_check', JSON.stringify(G.volume_check));
+          console.log('volume_trend_check', JSON.stringify(G.volume_trend_check));
+          console.log('meta.outcome', L.meta.outcome, 'holds', JSON.stringify(L.meta.holds));
+          console.log('meta.warnings (' + L.meta.warnings.length + '):');
+          L.meta.warnings.forEach((w, i) => console.log(`  [${i + 1}] ${w}`));
+          const shown = L.events.filter((e) => e.importance >= 2);
+          console.log('events total', L.events.length, 'displayed(★★以上)', shown.length, '★★★', L.events.filter((e) => e.importance === 3).length);
+          const wi = ledgerToWeekInput(L, { reportMeta: 'x', createdDateJa: 'x', heroSummary: 'x', heroPills: [] }, JSON.parse(fs.readFileSync('config/event-comments.json', 'utf8')));
+          const days = wi.days || wi.weekDays || [];
+          let groups = 0;
+          for (const d of days) groups += (d.windowGroups || []).length;
+          if (wi.friday && wi.friday.weekendSpilloverWindowGroups) groups += wi.friday.weekendSpilloverWindowGroups.length;
+          console.log('発表枠(windowGroups合計)', groups, 'keys', Object.keys(wi).join(','));
+          for (const e of L.events.filter((e) => ['AU', 'CA', 'CH'].includes(e.country))) {
+            console.log('  EV', e.country, e.kind, e.datetime_jst, e.time_status, '★' + e.importance, e.name_ja, '|', e.source_id, '| window', e.halt_window_start_jst, '-', e.halt_window_end_jst);
           }
+          for (const s of L.sources.filter((s) => !s.ok || s.fail_closed_decision !== 'OK')) console.log('  SRC', s.source_id, s.ok, s.fail_closed_decision, s.http_status);
           JS
-          node ./_recon_rerun.mjs
-      - name: 生の応答を保存（本番と同じくNode標準fetch・独自ヘッダー無し）
-        run: |
-          mkdir -p /tmp/raw
-          cat > /tmp/raw.mjs <<'JS'
-          import { writeFileSync } from 'node:fs';
-          const URLS = {
-            rba_coming_up: 'https://www.rba.gov.au/coming-up/index.html',
-            rba_speeches_rss: 'https://www.rba.gov.au/rss/rss-cb-speeches.xml',
-            boc_speeches_feed: 'https://www.bankofcanada.ca/content_type/speeches/feed/',
-            boc_robots: 'https://www.bankofcanada.ca/robots.txt',
-            boc_home: 'https://www.bankofcanada.ca/',
-            boc_press_feed: 'https://www.bankofcanada.ca/content_type/press-releases/feed/',
-            boc_upcoming: 'https://www.bankofcanada.ca/press/upcoming-events/',
-            snb_speeches_rss: 'https://www.snb.ch/public/rss/en/speeches',
-            snb_event_schedule: 'https://www.snb.ch/en/services-events/digital-services/event-schedule',
-          };
-          for (const [k, u] of Object.entries(URLS)) {
-            try {
-              const res = await fetch(u, { redirect: 'follow' });
-              const body = await res.text();
-              const h = {};
-              for (const name of ['content-type', 'server', 'cf-ray', 'cf-mitigated', 'x-cache', 'via', 'x-akamai-transformed', 'retry-after', 'set-cookie', 'last-modified', 'date']) {
-                const v = res.headers.get(name); if (v) h[name] = name === 'set-cookie' ? v.slice(0, 80) : v;
-              }
-              writeFileSync(`/tmp/raw/${k}.body`, body);
-              writeFileSync(`/tmp/raw/${k}.meta.json`, JSON.stringify({ url: u, finalUrl: res.url, status: res.status, headers: h, bytes: body.length }, null, 2));
-              console.log(k, res.status, body.length, JSON.stringify(h));
-            } catch (e) {
-              writeFileSync(`/tmp/raw/${k}.meta.json`, JSON.stringify({ url: u, error: String(e?.message || e), cause: String(e?.cause || '') }, null, 2));
-              console.log(k, 'ERROR', String(e?.message || e), String(e?.cause || ''));
-            }
-          }
-          JS
-          node /tmp/raw.mjs
-      - name: 中身をログへ出力（artifactを読めない環境向け）
-        run: |
-          echo "===== BoC 403 body ====="; cat /tmp/raw/boc_speeches_feed.body; echo
-          echo "===== SNB speeches RSS (full) ====="; cat /tmp/raw/snb_speeches_rss.body; echo
-          echo "===== RBA coming-up: article tags and headlines ====="
-          python3 - <<'PY'
-          import re, html
-          h = open('/tmp/raw/rba_coming_up.body', encoding='utf-8', errors='replace').read()
-          arts = re.findall(r'<article\b([^>]*)>([\s\S]*?)</article>', h)
-          print('article count:', len(arts))
-          for attrs, body in arts:
-              head = re.search(r'<h\d[^>]*>([\s\S]*?)</h\d>', body)
-              t = re.search(r'<time[^>]*datetime="([^"]+)"', body)
-              print('-', re.sub(r'\s+', ' ', attrs.strip())[:160], '|', html.unescape(re.sub(r'<[^>]+>|\s+', ' ', head.group(1))).strip()[:140] if head else None, '|', t.group(1) if t else None)
-          cats = sorted(set(re.findall(r'event-category-[a-z-]+', h)))
-          print('event-category classes on page:', cats)
-          if not arts:
-              m = re.search(r'<main[\s\S]{0,4000}', h)
-              print('NO <article>. main excerpt:', re.sub(r'\s+', ' ', m.group(0))[:3000] if m else h[:3000])
-          PY
-          echo "===== SNB event schedule: lines around 12.2026 ====="
-          python3 - <<'PY'
-          import re, html
-          h = open('/tmp/raw/snb_event_schedule.body', encoding='utf-8', errors='replace').read()
-          t = html.unescape(re.sub(r'<[^>]+>', '\n', h))
-          lines = [l.strip() for l in t.split('\n') if l.strip()]
-          for i, l in enumerate(lines):
-              if re.search(r'\b(0[1-9]|[12]\d|3[01])\.12\.2026\b', l):
-                  print(' | '.join(lines[i:i+3])[:300])
-          PY
-          echo "===== RBA coming-up: Monetary Policy Decision / Media Conference ====="
-          python3 - <<'PY'
-          import re, html
-          h = open('/tmp/raw/rba_coming_up.body', encoding='utf-8', errors='replace').read()
-          t = html.unescape(re.sub(r'<[^>]+>', '\n', h))
-          lines = [l.strip() for l in t.split('\n') if l.strip()]
-          for i, l in enumerate(lines):
-              if re.search(r'(?i)monetary policy decision|media conference|press conference', l):
-                  print(' | '.join(lines[max(0,i-2):i+4])[:300])
-          PY
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: recon-cb-speeches
-          path: /tmp/raw/
-          retention-days: 7
+          node ./_recon_summary.cjs
+          grep -c 'JST\|仮想通貨' phase1-out/dry-run/ea-weekly-20261207.html || true
