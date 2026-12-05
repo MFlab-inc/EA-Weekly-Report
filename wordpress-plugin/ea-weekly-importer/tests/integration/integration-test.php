@@ -72,7 +72,7 @@ t( $after === $before, 'S2 結果: 差し替え後の本文は元の（正しい
 t( count( wp_get_post_revisions( $copy->ID ) ) === $rev_before + 1, 'S2 リビジョンが1件増えた', sprintf( '%d→%d', $rev_before, count( wp_get_post_revisions( $copy->ID ) ) ) );
 $rendered_post = rendered_blocks( $copy->ID );
 foreach ( array( 'ea-weekly-20261130', 'ea-weekly-20261116', 'ea-weekly-20261109', 'ea-weekly-20261102' ) as $id ) {
-	t( isset( $rendered_pre[ $id ], $rendered_post[ $id ] ) && $rendered_pre[ $id ] === $rendered_post[ $id ], "S2 表示: 触れていない週（$id）の表示HTMLは変わらない" );
+	t( isset( $rendered_pre[ $id ], $rendered_post[ $id ] ) && $rendered_pre[ $id ] === $rendered_post[ $id ], "S2 表示: 触れていない週（{$id}）の表示HTMLは変わらない" );
 }
 
 // S3: 無い週（新しい週）→ 先頭に追加
@@ -144,7 +144,12 @@ t( $r['ok'] && $tp && 'private' === $tp->post_status && '202612-eawi-test' === $
 
 // S12: WP Fastest Cache（実物）: 公開中の11月号のキャッシュを作り、差し替え後に消えることを確かめる
 $cache_file = WP_CONTENT_DIR . '/cache/all/report/202611/index.html';
-t( file_exists( $cache_file ), 'S12 前提: 11月号のキャッシュファイルがある（ワークフローで閲覧して作成）', $cache_file );
+// 直前に匿名で閲覧してキャッシュを作る（それまでの手順のキャッシュ削除で消えている場合があるため）
+for ( $i = 0; $i < 2 && ! file_exists( $cache_file ); $i++ ) {
+	wp_remote_get( 'http://127.0.0.1:8080/report/202611/', array( 'timeout' => 20 ) );
+	clearstatcache();
+}
+t( file_exists( $cache_file ), 'S12 前提: 11月号のキャッシュファイルがある（匿名で閲覧して作成）', $cache_file );
 $nb    = blocks_text( fresh( $nov->ID )->post_content );
 $stale = str_replace( '作成日：', '作成日（古い版）：', $nb['ea-weekly-20261130'] );
 global $wpdb;
