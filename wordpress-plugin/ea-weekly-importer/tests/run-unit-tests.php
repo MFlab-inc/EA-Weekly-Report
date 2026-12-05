@@ -138,23 +138,87 @@ $cmt = '<div data-ea-report-meta="ea-weekly-20261207"><!-- <div> -->x</div>';
 $fc  = EAWI_Splicer::find_blocks( $cmt );
 check( $fc['ok'] && strlen( $cmt ) === $fc['blocks'][0]['end'], 'find_matching_div_end: コメント内のdivは無視' );
 
-// 12) 安全確認
-foreach ( array( '<script>x</script>', '<img src=x onerror="a()">', '<a href="javascript:alert(1)">', '<iframe src="x">', 'JST', '仮想通貨' ) as $bad ) {
+// 12) 安全確認（使ってよいタグ・属性だけを認める）
+$bad_list = array(
+	'<script>x</script>', '<img src=x onerror="a()">', '<a href="javascript:alert(1)">x</a>', '<iframe src="x"></iframe>', 'JST', '仮想通貨',
+	'<img src="x"onerror=alert(1)>', '<span/onclick="x">t</span>', '<svg/onload=alert(1)>', '<a href="&#106;avascript:alert(1)">x</a>',
+	'<a href="javascript&colon;alert(1)">x</a>', "<a href=\"java\tscript:alert(1)\">x</a>", "<a href=\"\x01javascript:alert(1)\">x</a>",
+	'<span onmouseover="x">t</span>', '<span style="background:url(javascript:x)">t</span>', '<span style="x:expr&#x65;ssion(1)">t</span>',
+	'[embed]https://example.invalid/[/embed]', '[gallery ids="1"]', '<div/>', '<div><span>t</div></span>', '<span>t', '<!-- a -- b -->', '<!--> x -->',
+	'a < b', '<a href="http://x.example/">x</a>', '<a href="//evil.example/">x</a>', '<a href="https://ok.example/" target="_top">x</a>',
+	"<span\x0Bonclick=\"x\">t</span>", "<span>\xff</span>", '<span class=a>t</span>', "<span class='a'>t</span>", '<math><mi>x</mi></math>',
+	'<style>p{}</style>', '<form></form>', '<span title="x" srcdoc="y">t</span>',
+);
+foreach ( $bad_list as $bad ) {
 	$h = '<div data-ea-report-meta="ea-weekly-20261207">' . $bad . '</div>';
-	check( true !== EAWI_Splicer::safety_check( $h ), 'safety_check rejects: ' . $bad );
+	check( true !== EAWI_Splicer::safety_check( $h ), 'safety_check rejects: ' . json_encode( $bad, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE ) );
+}
+foreach ( array( '<p>ok</p><br>', '<span data-ea-x="1" class="a b" style="color:#fff;">t</span>', '<a href="https://example.com/x?y=1" target="_blank" rel="noopener">x</a>', '<!-- ▼ 見出し -->', '<br/>' ) as $good ) {
+	$h = '<div data-ea-report-meta="ea-weekly-20261207">' . $good . '</div>';
+	check( true === EAWI_Splicer::safety_check( $h ), 'safety_check accepts: ' . $good );
 }
 
 // 13) 台帳の要約
 $led = file_get_contents( "$root/data/ledger/2026-12-07.json" );
 $s   = EAWI_Ledger::summarize( $led, '2026-12-07' );
 check( $s['ok'] && 'PUBLISH_READY' === $s['outcome'] && true === $s['importable'], 'ledger: 12/7週はPUBLISH_READY' );
-check( $s['ok'] && 16 === $s['star3'] && 10 === $s['windows'] && 23 === $s['events'], 'ledger: 12/7週の★★★16・発表枠10・23件' );
+check( $s['ok'] && 16 === $s['star3'] && 14 === $s['windows'] && 23 === $s['events'], 'ledger: 12/7週の★★★16・発表枠14・23件（週報の印字と同じ）' );
 check( ! EAWI_Ledger::summarize( $led, '2026-11-30' )['ok'], 'ledger: 週が一致しなければ止める' );
 $hold                    = json_decode( $led, true );
 $hold['meta']['outcome'] = 'HOLD';
 $sh                      = EAWI_Ledger::summarize( json_encode( $hold ), '2026-12-07' );
 check( $sh['ok'] && false === $sh['importable'], 'ledger: PUBLISH_READY以外は取り込み不可' );
 check( ! EAWI_Ledger::summarize( '{"x":1}', '2026-12-07' )['ok'], 'ledger: 形の違うJSONは止める' );
+
+
+// 14) 台帳とHTMLの照合（GitHubの配信が切り替わる途中に、別の生成の版が混ざった場合を止める）
+$s1207 = EAWI_Ledger::summarize( file_get_contents( "$root/data/ledger/2026-12-07.json" ), '2026-12-07' );
+$cc    = EAWI_Ledger::cross_check( $s1207, $b1207 );
+check( $cc['ok'] && 16 === $cc['html_star3'] && 14 === $cc['html_windows'], 'cross_check: 12/7週の台帳とHTMLは一致' );
+$s_drop              = $s1207;
+$s_drop['event_ids'] = array_slice( $s1207['event_ids'], 1 );
+check( ! EAWI_Ledger::cross_check( $s_drop, $b1207 )['ok'], 'cross_check: イベントIDが食い違えば止める' );
+$s_num          = $s1207;
+$s_num['star3'] = 15;
+check( ! EAWI_Ledger::cross_check( $s_num, $b1207 )['ok'], 'cross_check: ★★★の件数が印字と違えば止める' );
+check( ! EAWI_Ledger::cross_check( EAWI_Ledger::summarize( file_get_contents( "$root/data/ledger/2026-11-30.json" ), '2026-11-30' ), $b1207 )['ok'], 'cross_check: 別の週のHTMLは止める' );
+
+// 15) 本文の構造が想定と違う場合は止める
+$c_cmt = '<!-- ' . substr( $parts[0], 0, 120 ) . ' -->' . "\n" . $nov;
+check( ! EAWI_Splicer::find_blocks( $c_cmt )['ok'], 'find_blocks: コメントの中に週の目印があれば止める' );
+check( ! EAWI_Splicer::find_blocks( '<!-- ' . $nov )['ok'], 'find_blocks: 閉じていないコメントの後の週は止める' );
+check( ! EAWI_Splicer::normalize_incoming( str_replace( '</div>' . "\n" . '</div>', '<div data-ea-report-meta="ea-weekly-20261130">x</div></div>' . "\n" . '</div>', $b1207 ), '20261207' )['ok'], 'normalize_incoming: 入れ子の週の目印があれば止める' );
+$bad_gap = $parts[0] . $sep . $parts[1] . "\n<p>手書きの文</p>\n" . $parts[2];
+check( ! EAWI_Splicer::plan( $bad_gap, $b1207, '20261207', $sep )['ok'], 'plan: 週と週の間に区切り以外があれば止める' );
+check( ! EAWI_Splicer::plan( $parts[1] . $sep . $parts[0], $b1207, '20261207', $sep )['ok'], 'plan: 新しい順に並んでいなければ止める' );
+$mention = $parts[0] . $sep . str_replace( '作成日：', '作成日：ea-weekly-20261207', $parts[1] );
+check( ! EAWI_Splicer::plan( $mention, $b1207, '20261207', $sep )['ok'], 'plan: 追加する週の目印が本文のどこかにあれば止める' );
+// 正規表現の処理のエラーは「週が無い」と扱わず止める
+$long = '<div data-ea-report-meta="ea-weekly-20261130">a</div>' . $sep . '<div style="' . str_repeat( 'a', 20000 ) . '" data-ea-report-meta="ea-weekly-20261123">b</div>';
+$old_limit = ini_get( 'pcre.backtrack_limit' );
+$old_jit   = ini_get( 'pcre.jit' );
+ini_set( 'pcre.backtrack_limit', '100' );
+ini_set( 'pcre.jit', '0' );
+$fl = EAWI_Splicer::find_blocks( $long );
+ini_set( 'pcre.backtrack_limit', $old_limit );
+ini_set( 'pcre.jit', $old_jit );
+check( ! $fl['ok'], 'find_blocks: 正規表現の処理がエラーなら止める' );
+check( EAWI_Splicer::find_blocks( $long )['ok'], 'find_blocks: 通常の設定では読める（前提確認）' );
+
+// 16) 保存後の確認（check_structure）: 取り込んだ週以外が変わっていれば失敗
+$pi    = EAWI_Splicer::plan( $nov, $b1207, '20261207', $sep );
+$after = $pi['new_content'];
+check( EAWI_Splicer::check_structure( $nov, $after, $pi['blocks_before'], 'insert', 0, 'ea-weekly-20261207', $sep )['ok'], 'check_structure: 計画どおりなら OK' );
+$gap_changed = substr( $after, 0, strlen( $b1207 ) + strlen( $sep ) ) . str_replace( $parts[1] . $sep . $parts[2], $parts[1] . "\n<p>&nbsp;</p>\n" . $parts[2], substr( $after, strlen( $b1207 ) + strlen( $sep ) ) );
+check( $gap_changed !== $after && ! EAWI_Splicer::check_structure( $nov, $gap_changed, $pi['blocks_before'], 'insert', 0, 'ea-weekly-20261207', $sep )['ok'], 'check_structure: ほかの週の間の区切りが変われば失敗' );
+$sep_gone = $b1207 . $nov;
+check( ! EAWI_Splicer::check_structure( $nov, $sep_gone, $pi['blocks_before'], 'insert', 0, 'ea-weekly-20261207', $sep )['ok'], 'check_structure: 追加した区切りが消えれば失敗' );
+$inner = str_replace( '作成日：', '作成日： ', $b1207 ) . $sep . $nov;
+check( EAWI_Splicer::check_structure( $nov, $inner, $pi['blocks_before'], 'insert', 0, 'ea-weekly-20261207', $sep )['ok'], 'check_structure: 取り込んだ週の中身だけが変わった場合は OK（警告扱い）' );
+$pr  = EAWI_Splicer::plan( $nov, $new1123, '20261123', null );
+$prg = str_replace( $parts[2] . $sep . $parts[3], $parts[2] . $sep . $sep . $parts[3], $pr['new_content'] );
+check( ! EAWI_Splicer::check_structure( $nov, $prg, $pr['blocks_before'], 'replace', 1, 'ea-weekly-20261123', null )['ok'], 'check_structure: 差し替えでも、ほかの週の間が変われば失敗' );
+check( true !== EAWI_Splicer::compare_untouched( $nov, str_replace( $parts[3] . $sep . $parts[4], $parts[3] . "\n\n" . $parts[4], $nov ), 'ea-weekly-20261207' ), 'compare_untouched: 週と週の間の違いも見つける' );
 
 echo "pass=$pass fail=$fail\n";
 exit( $fail ? 1 : 0 );

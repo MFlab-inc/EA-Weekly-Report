@@ -108,9 +108,14 @@ class EAWI_Admin {
 		}
 
 		$token = wp_generate_password( 24, false );
-		set_transient( self::TOKEN_PREFIX . $token, array( 'user' => get_current_user_id(), 'prep' => $prep ), self::TOKEN_TTL );
+		if ( ! set_transient( self::TOKEN_PREFIX . $token, array( 'user' => get_current_user_id(), 'prep' => $prep ), self::TOKEN_TTL ) ) {
+			echo '<div class="notice notice-error inline"><p>確認画面の内容を一時保存できませんでした。もう一度やり直してください。</p></div>';
+			echo '<p><a class="button" href="' . esc_url( self::page_url() ) . '">最初に戻る</a></p>';
+			return;
+		}
 
-		echo '<form method="post" action="' . esc_url( self::page_url() ) . '">';
+		// 二度押しで同じ取り込みが2回送られないよう、押したらボタンを無効にする
+		echo '<form method="post" action="' . esc_url( self::page_url() ) . '" onsubmit="var b=this.querySelector(\'[type=submit]\');if(b){b.disabled=true;}">';
 		wp_nonce_field( 'eawi_execute' );
 		echo '<input type="hidden" name="eawi_step" value="execute">';
 		echo '<input type="hidden" name="eawi_token" value="' . esc_attr( $token ) . '">';
@@ -127,12 +132,12 @@ class EAWI_Admin {
 
 	/* ③ 取り込む */
 	private static function handle_execute() {
-		$token  = isset( $_POST['eawi_token'] ) ? preg_replace( '/[^A-Za-z0-9]/', '', wp_unslash( $_POST['eawi_token'] ) ) : '';
-		$stored = $token ? get_transient( self::TOKEN_PREFIX . $token ) : false;
-		if ( $token ) {
-			delete_transient( self::TOKEN_PREFIX . $token ); // 1回限り
-		}
-		if ( ! is_array( $stored ) || (int) $stored['user'] !== get_current_user_id() ) {
+		$raw    = ( isset( $_POST['eawi_token'] ) && is_string( $_POST['eawi_token'] ) ) ? wp_unslash( $_POST['eawi_token'] ) : '';
+		$token  = (string) preg_replace( '/[^A-Za-z0-9]/', '', $raw );
+		$stored = '' !== $token ? get_transient( self::TOKEN_PREFIX . $token ) : false;
+		// 1回限り: 削除できた（＝まだ使われていなかった）リクエストだけが先へ進む。同時に2回送られても、削除できるのは1回だけ
+		$claimed = ( '' !== $token && false !== $stored ) ? delete_transient( self::TOKEN_PREFIX . $token ) : false;
+		if ( ! $claimed || ! is_array( $stored ) || ! isset( $stored['user'], $stored['prep'] ) || (int) $stored['user'] !== get_current_user_id() ) {
 			echo '<div class="notice notice-error"><p>確認画面の有効時間が切れたか、すでに実行済みです。最初からやり直してください。</p></div>';
 			echo '<p><a class="button" href="' . esc_url( self::page_url() ) . '">最初に戻る</a></p>';
 			return;
@@ -142,6 +147,9 @@ class EAWI_Admin {
 
 		if ( ! $res['ok'] ) {
 			echo '<div class="notice notice-error"><p><strong>取り込みを止めました:</strong> ' . esc_html( $res['error'] ) . '</p></div>';
+			if ( ! empty( $res['cache']['cleared'] ) ) {
+				echo '<p>WP Fastest Cache で、この記事のキャッシュを削除しました。</p>';
+			}
 		} else {
 			$labels = array( 'replace' => '同じ週を差し替えました', 'insert' => '週を追加しました', 'init' => '週を追加しました', 'noop' => '同じ内容のため変更しませんでした', 'create' => '月号を作成して週を追加しました' );
 			echo '<div class="notice notice-success"><p><strong>' . esc_html( $labels[ $res['action'] ] ?? $res['action'] ) . '</strong></p></div>';
@@ -154,7 +162,9 @@ class EAWI_Admin {
 			}
 			echo '</li>';
 			if ( isset( $res['revisions'] ) ) {
-				echo '<li>リビジョン: ' . (int) $res['revisions']['before'] . ' → ' . (int) $res['revisions']['after'] . '（取り込み前の内容はリビジョンから戻せます）</li>';
+				$rid = (int) $res['revisions']['pre_import_id'];
+				echo '<li>リビジョン: ' . (int) $res['revisions']['before'] . ' 件 → ' . (int) $res['revisions']['after'] . ' 件。取り込み前の内容はリビジョン（ID ' . $rid . '）に残っています';
+				echo ' <a href="' . esc_url( admin_url( 'revision.php?revision=' . $rid ) ) . '">リビジョンを見る</a></li>';
 			}
 			if ( isset( $res['cache'] ) ) {
 				echo '<li>キャッシュ: ' . ( $res['cache']['cleared'] ? 'WP Fastest Cache でこの記事のキャッシュを削除しました' : 'WP Fastest Cache が見つからないため削除していません' ) . '</li>';
@@ -178,8 +188,10 @@ class EAWI_Admin {
 		if ( $led ) {
 			self::row( '台帳の判定', $led['importable'] ? 'PUBLISH_READY（取り込めます）' : ( '' === $led['outcome'] ? '不明' : $led['outcome'] ) . '（取り込みません）' );
 			self::row( '生成日時', $led['generated_at'] );
-			self::row( '★★★の件数', (string) $led['star3'] );
-			self::row( '発表枠', (string) $led['windows'] );
+			$printed = isset( $led['html_star3'] ) && null !== $led['html_star3'];
+			$note    = $printed ? '（週報HTMLに印字された値と一致）' : ( isset( $led['html_star3'] ) ? '（週報HTMLに印字が見つからないため、照合していません）' : '' );
+			self::row( '★★★の件数', $led['star3'] . $note );
+			self::row( '発表枠', $led['windows'] . $note );
 			self::row( '掲載イベント数', (string) $led['events'] );
 		}
 		if ( ! empty( $p['html_sha256'] ) ) {
@@ -188,7 +200,7 @@ class EAWI_Admin {
 		if ( isset( $p['target'] ) ) {
 			$t = $p['target'];
 			self::row( '取り込み先', sprintf( '%s（ID %d、slug %s、状態 %s）', $t['title'], $t['post_id'], $t['slug'], $t['status'] ) );
-			self::row( 'リビジョン', $t['revisions']['supported'] ? sprintf( '残ります（現在 %d 件）', $t['revisions']['count'] ) : '【注意】この投稿タイプではリビジョンが残りません' );
+			self::row( 'リビジョン', $t['revisions']['supported'] ? sprintf( '残ります（現在 %d 件）。更新の直前に、取り込み前の内容をリビジョンとして保存します', $t['revisions']['count'] ) : '残らない設定です（取り込みません）' );
 		}
 		if ( isset( $p['create'] ) ) {
 			$c     = $p['create'];
@@ -199,7 +211,7 @@ class EAWI_Admin {
 			self::row( 'slug', $c['slug'] );
 			self::row( 'グループ', sprintf( '%s（ターム ID %d）', EAWI_GROUP_TERM_SLUG, $c['term_id'] ) );
 			self::row( '見出し画像', $thumb );
-			self::row( '作成者', ( $user ? $user->display_name : '' ) . sprintf( '（ユーザー ID %d、前月号と同じ）', $c['author'] ) );
+			self::row( '作成者', ( $user ? $user->display_name : '' ) . ( $c['prev_post_id'] ? sprintf( '（ユーザー ID %d、前月号と同じ）', $c['author'] ) : sprintf( '（ユーザー ID %d、前月号が見つからないため現在のユーザー）', $c['author'] ) ) );
 		}
 		if ( isset( $p['plan'] ) ) {
 			$pl      = $p['plan'];

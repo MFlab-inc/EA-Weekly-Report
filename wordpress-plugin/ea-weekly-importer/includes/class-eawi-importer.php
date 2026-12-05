@@ -95,6 +95,9 @@ class EAWI_Importer {
 					'prev_post_id' => $prev_post ? (int) $prev_post->ID : 0,
 					'term_id'      => EAWI_GROUP_TERM_ID,
 				);
+				if ( ! post_type_supports( EAWI_POST_TYPE, 'revisions' ) || ( $prev_post && ! wp_revisions_enabled( $prev_post ) ) ) {
+					$r['warnings'][] = 'この投稿タイプではリビジョンが残らない設定です。月号は作れますが、次の週からの取り込みは止まります（取り込み前の内容に戻せなくなるため）';
+				}
 				if ( ! $prev_post ) {
 					$r['warnings'][] = sprintf( '前月号（slug %s）が見つからないため、見出し画像は設定せず、作成者は現在のユーザーにします', $prev_slug );
 				} elseif ( ! $thumb ) {
@@ -105,6 +108,14 @@ class EAWI_Importer {
 		$r['month_slug'] = $month_slug;
 
 		if ( $target ) {
+			$rev_info = self::revision_info( $target );
+			if ( ! $rev_info['supported'] ) {
+				$blocking[] = 'この記事ではリビジョンが残らない設定のため、取り込みません（取り込み前の内容に戻せなくなるため）';
+			}
+			$tpl = self::template_problem( $target );
+			if ( null !== $tpl ) {
+				$blocking[] = $tpl;
+			}
 			$sep  = EAWI_Month::find_separator( $month_slug, $target );
 			$plan = EAWI_Splicer::plan( $target->post_content, $src['block'], $ymd, $sep['separator'] );
 			if ( ! $plan['ok'] ) {
@@ -126,7 +137,7 @@ class EAWI_Importer {
 				'slug'        => $target->post_name,
 				'status'      => $target->post_status,
 				'content_md5' => md5( $target->post_content ),
-				'revisions'   => self::revision_info( $target ),
+				'revisions'   => $rev_info,
 			);
 		} elseif ( $create ) {
 			$r['create'] = $create;
@@ -184,31 +195,49 @@ class EAWI_Importer {
 			return array( 'ok' => true, 'action' => 'noop', 'post_id' => $post_id, 'warnings' => array( '同じ内容の週がすでにあるため、記事は変更していません' ) );
 		}
 
-		$original  = $post->post_content;
-		$rev_count = self::revision_count( $post_id );
-		$saved     = wp_update_post( wp_slash( array( 'ID' => $post_id, 'post_content' => $plan['new_content'] ) ), true );
+		$original = $post->post_content;
+		$id       = 'ea-weekly-' . $ymd;
+		$before   = self::revision_count( $post_id );
+
+		// 取り込み前の内容を、リビジョンとして確実に残してから保存する
+		$snap = self::snapshot_revision( $post );
+		if ( ! $snap['ok'] ) {
+			return array( 'ok' => false, 'error' => $snap['error'], 'post_id' => $post_id );
+		}
+
+		$warnings = array();
+		$saved    = wp_update_post( wp_slash( array( 'ID' => $post_id, 'post_content' => $plan['new_content'] ) ), true );
 		if ( is_wp_error( $saved ) ) {
-			return array( 'ok' => false, 'error' => '保存に失敗しました: ' . $saved->get_error_message() );
-		}
-
-		$check = self::verify_saved( $post_id, $original, $plan['new_content'], 'ea-weekly-' . $ymd, self::ids( $plan['blocks_after'] ) );
-		if ( ! $check['ok'] ) {
-			wp_update_post( wp_slash( array( 'ID' => $post_id, 'post_content' => $original ) ) );
 			clean_post_cache( $post_id );
-			$back = get_post( $post_id );
-			$msg  = $check['error'] . ( ( $back && $back->post_content === $original ) ? '。記事は取り込み前の内容に戻しました' : '。【要確認】取り込み前の内容に戻せませんでした。リビジョンから戻してください' );
-			return array( 'ok' => false, 'error' => $msg, 'post_id' => $post_id );
+			$now = get_post( $post_id );
+			if ( ! $now || $now->post_content === $original ) {
+				return array( 'ok' => false, 'error' => '保存に失敗しました（記事は変わっていません）: ' . $saved->get_error_message(), 'post_id' => $post_id );
+			}
+			// WordPress は本文を書き込んだ後にエラーを返すことがある（テンプレートの確認など）。本文の確認へ進む
+			$warnings[] = 'WordPress が保存の途中でエラーを返しました（' . $saved->get_error_message() . '）。本文は書き込まれていますが、この保存のリビジョンは作られていない可能性があります';
 		}
 
-		$result = array(
+		$check = self::verify_saved( $post_id, $original, $plan, $id );
+		if ( ! $check['ok'] ) {
+			$back_res = wp_update_post( wp_slash( array( 'ID' => $post_id, 'post_content' => $original ) ), true );
+			clean_post_cache( $post_id );
+			$back     = get_post( $post_id );
+			$restored = ( $back && $back->post_content === $original );
+			$cache    = self::clear_cache( $post_id );
+			$msg      = $check['error'] . ( $restored
+				? '。記事は取り込み前の内容に戻しました'
+				: sprintf( '。【要確認】取り込み前の内容に戻せませんでした%s。リビジョン（ID %d）から戻してください', is_wp_error( $back_res ) ? '（' . $back_res->get_error_message() . '）' : '', $snap['revision_id'] ) );
+			return array( 'ok' => false, 'error' => $msg, 'post_id' => $post_id, 'cache' => $cache );
+		}
+
+		return array(
 			'ok'              => true,
 			'action'          => $plan['action'],
 			'post_id'         => $post_id,
-			'revisions'       => array( 'before' => $rev_count, 'after' => self::revision_count( $post_id ) ),
-			'warnings'        => $check['warnings'],
+			'revisions'       => array( 'before' => $before, 'after' => self::revision_count( $post_id ), 'pre_import_id' => $snap['revision_id'] ),
+			'warnings'        => array_merge( $warnings, $check['warnings'] ),
+			'cache'           => self::clear_cache( $post_id ),
 		);
-		$result['cache'] = self::clear_cache( $post_id );
-		return $result;
 	}
 
 	private static function execute_create( array $prepared, $status ) {
@@ -246,6 +275,10 @@ class EAWI_Importer {
 			return array( 'ok' => false, 'error' => '記事を作成できませんでした: ' . $post_id->get_error_message() );
 		}
 		$warnings = array();
+		$dup      = EAWI_Month::find_by_slug( $c['slug'] );
+		if ( ! $dup['ok'] ) {
+			$warnings[] = sprintf( 'slug「%s」の記事が2件になりました（同時に取り込みが行われた可能性）。どちらかをゴミ箱へ入れてください', $c['slug'] );
+		}
 		$set      = wp_set_object_terms( $post_id, array( (int) $c['term_id'] ), EAWI_TAXONOMY, false );
 		if ( is_wp_error( $set ) ) {
 			$warnings[] = 'タームを設定できませんでした: ' . $set->get_error_message();
@@ -278,27 +311,81 @@ class EAWI_Importer {
 	}
 
 	/**
-	 * 保存後の本文を読み直して確かめる。取り込んだ週以外が1バイトでも変わっていれば失敗とする。
-	 * 取り込んだ週そのものがWordPressの保存時の処理で変わった場合は、警告として知らせる。
+	 * 保存後の本文を読み直して確かめる。計画どおりなら OK。違う場合は、取り込んだ週以外
+	 * （ほかの週・週と週の間・先頭・末尾）が1バイトでも変わっていれば失敗とする
+	 * （EAWI_Splicer::check_structure の戻し確認）。取り込んだ週の中身だけが保存時の処理で
+	 * 変わった場合は、警告として知らせる。
 	 */
-	private static function verify_saved( $post_id, $original, $planned, $id, array $expected_ids ) {
+	private static function verify_saved( $post_id, $original, array $plan, $id ) {
 		clean_post_cache( $post_id );
 		$saved = get_post( $post_id );
 		if ( ! $saved ) {
 			return array( 'ok' => false, 'error' => '保存後の記事を読み直せませんでした' );
 		}
-		if ( $saved->post_content === $planned ) {
+		if ( $saved->post_content === $plan['new_content'] ) {
 			return array( 'ok' => true, 'warnings' => array() );
 		}
-		$found = EAWI_Splicer::find_blocks( $saved->post_content );
-		if ( ! $found['ok'] || self::ids( $found['blocks'] ) !== $expected_ids ) {
-			return array( 'ok' => false, 'error' => '保存後の週の並びが想定と違います' );
+		$chk = EAWI_Splicer::check_structure( $original, $saved->post_content, $plan['blocks_before'], $plan['action'], $plan['position'], $id, $plan['separator'] );
+		if ( ! $chk['ok'] ) {
+			return array( 'ok' => false, 'error' => '保存後に、取り込んだ週以外の部分が変わっていました（' . $chk['error'] . '）' );
 		}
-		$cmp = EAWI_Splicer::compare_untouched( $original, $saved->post_content, $id );
-		if ( true !== $cmp ) {
-			return array( 'ok' => false, 'error' => '保存後に、取り込んだ週以外の部分が変わっていました（' . $cmp . '）' );
+		return array( 'ok' => true, 'warnings' => array( '取り込んだ週の中身が、保存時のWordPressの処理で一部変わりました（ほかの週・週と週の間・先頭・末尾は変わっていません）' ) );
+	}
+
+	/**
+	 * 取り込み前の内容をリビジョンとして残す。最新のリビジョンが今の本文と同じならそれを使い、
+	 * 違う（または無い）ときだけ新しく作る。残せなければ失敗（取り込まない）。
+	 *
+	 * @return array{ok:bool, revision_id?:int, error?:string}
+	 */
+	private static function snapshot_revision( WP_Post $post ) {
+		if ( ! post_type_supports( $post->post_type, 'revisions' ) || ! wp_revisions_enabled( $post ) ) {
+			return array( 'ok' => false, 'error' => 'この記事ではリビジョンが残らない設定のため、取り込みません（記事は変えていません）' );
 		}
-		return array( 'ok' => true, 'warnings' => array( '取り込んだ週の内容が、保存時のWordPressの処理で一部変わりました（ほかの週は変わっていません）' ) );
+		$latest = self::latest_revision( $post->ID );
+		if ( ! $latest || $latest->post_content !== $post->post_content ) {
+			// WordPress は空白の違いだけのときは新しいリビジョンを作らないため、ここでは必ず作らせる
+			$force = static function () {
+				return true;
+			};
+			add_filter( 'wp_save_post_revision_post_has_changed', $force, PHP_INT_MAX );
+			wp_save_post_revision( $post->ID );
+			remove_filter( 'wp_save_post_revision_post_has_changed', $force, PHP_INT_MAX );
+			$latest = self::latest_revision( $post->ID );
+		}
+		if ( ! $latest || $latest->post_content !== $post->post_content ) {
+			return array( 'ok' => false, 'error' => '取り込み前の内容をリビジョンに残せなかったため、取り込みを止めました（記事は変えていません）' );
+		}
+		return array( 'ok' => true, 'revision_id' => (int) $latest->ID );
+	}
+
+	/** 最新のリビジョン（自動保存は除く） */
+	private static function latest_revision( $post_id ) {
+		$revs = wp_get_post_revisions( $post_id, array( 'posts_per_page' => 10 ) );
+		foreach ( $revs as $rev ) {
+			if ( ! wp_is_post_autosave( $rev ) ) {
+				return $rev;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * 記事に設定されたテンプレートがテーマに無いと、WordPress は本文を書き込んだ後にエラーを返す。
+	 * その状態を事前に見つける。
+	 *
+	 * @return string|null 問題があれば説明。
+	 */
+	private static function template_problem( WP_Post $post ) {
+		$tpl = get_post_meta( $post->ID, '_wp_page_template', true );
+		if ( '' === $tpl || 'default' === $tpl ) {
+			return null;
+		}
+		$templates = wp_get_theme()->get_page_templates( $post );
+		if ( isset( $templates[ $tpl ] ) ) {
+			return null;
+		}
+		return sprintf( 'この記事に設定されているテンプレート（%s）が今のテーマに見つかりません。保存時にエラーになるため取り込みません（編集画面でテンプレートを確認してください）', $tpl );
 	}
 
 	private static function clear_cache( $post_id ) {

@@ -5,7 +5,8 @@
  * WordPress標準の pre_http_request フィルター（テスト用mu-plugin）で台帳を差し替えて試す。
  *
  * 前提（ワークフロー側で用意）: 投稿タイプ report・タクソノミー group、ターム ID 295（slug indi-state）、
- * 公開の月号 202611（11月号の再現。古い2週はTinyMCE風に整形）、その非公開コピー 202611-copy、見出し画像。
+ * 公開の月号 202611（伺った11月号の形を、実際の週報ファイルで模したもの。区切りは "\n&nbsp;\n" と仮定し、
+ * 古い2週はTinyMCE風に整形）、その非公開コピー 202611-copy、見出し画像。
  */
 
 // wp eval-file はファイルを関数の中で実行するため、結果は $GLOBALS に明示的に持つ
@@ -51,7 +52,7 @@ t( (bool) $copy && (bool) $nov, '前提: 11月号と非公開コピーがある'
 // S1: 同じ内容の週 → 変更なし
 $p = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
 t( $p['importable'] && 'noop' === $p['plan']['action'], 'S1 prepare: 11/30週は同じ内容なので変更なし', json_encode( $p['blocking'] ?? array(), JSON_UNESCAPED_UNICODE ) );
-t( 'PUBLISH_READY' === $p['ledger']['outcome'] && $p['ledger']['star3'] > 0 && $p['ledger']['windows'] > 0, 'S1 確認画面の材料（判定・★★★・発表枠）', sprintf( '★★★%d 発表枠%d 生成%s', $p['ledger']['star3'], $p['ledger']['windows'], $p['ledger']['generated_at'] ) );
+t( 'PUBLISH_READY' === $p['ledger']['outcome'] && $p['ledger']['star3'] > 0 && $p['ledger']['windows'] > 0 && $p['ledger']['star3'] === $p['ledger']['html_star3'] && $p['ledger']['windows'] === $p['ledger']['html_windows'], 'S1 確認画面の材料（判定・★★★・発表枠が週報HTMLの印字と一致）', sprintf( '★★★%d 発表枠%d（印字 ★★★%s 発表枠%s） 生成%s', $p['ledger']['star3'], $p['ledger']['windows'], var_export( $p['ledger']['html_star3'], true ), var_export( $p['ledger']['html_windows'], true ), $p['ledger']['generated_at'] ) );
 $r = EAWI_Importer::execute( $p );
 t( $r['ok'] && 'noop' === $r['action'] && fresh( $copy->ID )->post_content === $copy->post_content, 'S1 execute: 記事は変わらない' );
 
@@ -142,25 +143,56 @@ $r = EAWI_Importer::execute( $p, 'publish' );
 $tp = $r['ok'] ? fresh( $r['post_id'] ) : null;
 t( $r['ok'] && $tp && 'private' === $tp->post_status && '202612-eawi-test' === $tp->post_name && 0 === strpos( $tp->post_title, '【試験】' ), 'S11 試験用の月号は「公開」を選んでも非公開で作られる', json_encode( $r, JSON_UNESCAPED_UNICODE ) );
 
-// S12: WP Fastest Cache（実物）: 公開中の11月号のキャッシュを作り、差し替え後に消えることを確かめる
-$cache_file = WP_CONTENT_DIR . '/cache/all/report/202611/index.html';
-// 直前に匿名で閲覧してキャッシュを作る（それまでの手順のキャッシュ削除で消えている場合があるため）
-for ( $i = 0; $i < 2 && ! file_exists( $cache_file ); $i++ ) {
-	wp_remote_get( 'http://127.0.0.1:8080/report/202611/', array( 'timeout' => 20 ) );
+// S12: WP Fastest Cache（実物）
+function cache_files() {
+	$out  = array();
+	$root = WP_CONTENT_DIR . '/cache/all';
+	if ( ! is_dir( $root ) ) {
+		return $out;
+	}
+	$it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ) );
+	foreach ( $it as $f ) {
+		$out[] = substr( $f->getPathname(), strlen( $root ) );
+	}
+	sort( $out );
+	return $out;
+}
+function warm( array $paths ) {
+	foreach ( $paths as $path ) {
+		for ( $i = 0; $i < 2; $i++ ) {
+			wp_remote_get( 'http://127.0.0.1:8080' . $path, array( 'timeout' => 20 ) );
+		}
+	}
 	clearstatcache();
 }
-t( file_exists( $cache_file ), 'S12 前提: 11月号のキャッシュファイルがある（匿名で閲覧して作成）', $cache_file );
+$cache_file = WP_CONTENT_DIR . '/cache/all/report/202611/index.html';
+// S12a: wpfc_clear_post_cache_by_id() だけを呼ぶ（本文の更新なし）→ その記事のキャッシュが消える。ほかに何が消えるかも記録する
+warm( array( '/report/202611/', '/report/202611-copy/', '/' ) );
+t( file_exists( $cache_file ), 'S12a 前提: 11月号のキャッシュファイルがある（匿名で閲覧して作成）', $cache_file );
+$c_before = cache_files();
+wpfc_clear_post_cache_by_id( $nov->ID );
+clearstatcache();
+$c_after = cache_files();
+t( ! file_exists( $cache_file ), 'S12a wpfc_clear_post_cache_by_id だけで、11月号のキャッシュが消える', '消えたファイル: ' . implode( ', ', array_diff( $c_before, $c_after ) ) . ' ／ 残ったファイル: ' . implode( ', ', $c_after ) );
+// S12b: 取り込み（差し替え）の後に、11月号のキャッシュが無いこと
+warm( array( '/report/202611/' ) );
+t( file_exists( $cache_file ), 'S12b 前提: 11月号のキャッシュファイルがある' );
 $nb    = blocks_text( fresh( $nov->ID )->post_content );
 $stale = str_replace( '作成日：', '作成日（古い版）：', $nb['ea-weekly-20261130'] );
 global $wpdb;
-$wpdb->update( $wpdb->posts, array( 'post_content' => str_replace( $nb['ea-weekly-20261130'], $stale, fresh( $nov->ID )->post_content ) ), array( 'ID' => $nov->ID ) );
+$stale_content = str_replace( $nb['ea-weekly-20261130'], $stale, fresh( $nov->ID )->post_content );
+// リビジョンを作らずに本文を変える（「最新のリビジョンと今の本文が違う」状態）
+$wpdb->update( $wpdb->posts, array( 'post_content' => $stale_content ), array( 'ID' => $nov->ID ) );
 clean_post_cache( $nov->ID );
-$p = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_AUTO );
-$r = EAWI_Importer::execute( $p );
-t( $r['ok'] && 'replace' === $r['action'] && ! empty( $r['cache']['cleared'] ), 'S12 差し替えて wpfc_clear_post_cache_by_id を呼んだ', json_encode( $r['cache'] ?? null ) );
+$rev_n0 = count( wp_get_post_revisions( $nov->ID ) );
+$p      = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_AUTO );
+$r      = EAWI_Importer::execute( $p );
+t( $r['ok'] && 'replace' === $r['action'] && ! empty( $r['cache']['cleared'] ), 'S12b 差し替えて wpfc_clear_post_cache_by_id を呼んだ', json_encode( $r['cache'] ?? $r, JSON_UNESCAPED_UNICODE ) );
 clearstatcache();
-t( ! file_exists( $cache_file ), 'S12 11月号のキャッシュファイルが削除された' );
-t( fresh( $nov->ID )->post_content === $nov_before, 'S12 11月号は正しい内容に戻り、ほかの週は1バイトも変わらない' );
+t( ! file_exists( $cache_file ), 'S12b 11月号のキャッシュファイルが無い' );
+t( fresh( $nov->ID )->post_content === $nov_before, 'S12b 11月号は正しい内容に戻り、ほかの週は1バイトも変わらない' );
+$pre_rev = ! empty( $r['revisions']['pre_import_id'] ) ? get_post( $r['revisions']['pre_import_id'] ) : null;
+t( $pre_rev && $pre_rev->post_content === $stale_content && count( wp_get_post_revisions( $nov->ID ) ) === $rev_n0 + 2, 'S12b リビジョンに無かった取り込み前の内容も、リビジョンとして残した（取り込み前と取り込み後の2件）', sprintf( '%d→%d', $rev_n0, count( wp_get_post_revisions( $nov->ID ) ) ) );
 
 // S13: 管理画面（nonce・1回限りのトークン）
 require_once WP_PLUGIN_DIR . '/ea-weekly-importer/includes/class-eawi-admin.php';
@@ -169,13 +201,13 @@ $_POST = $_REQUEST = array( 'eawi_step' => 'prepare', '_wpnonce' => wp_create_no
 ob_start();
 EAWI_Admin::render();
 $html = ob_get_clean();
-t( false !== strpos( $html, 'PUBLISH_READY（取り込めます）' ) && false !== strpos( $html, '発表枠' ) && preg_match( '/name="eawi_token" value="([A-Za-z0-9]+)"/', $html, $m ), 'S13 確認画面を表示（判定・発表枠・実行用トークン）' );
+t( false !== strpos( $html, 'PUBLISH_READY（取り込めます）' ) && false !== strpos( $html, '週報HTMLに印字された値と一致' ) && preg_match( '/name="eawi_token" value="([A-Za-z0-9]+)"/', $html, $m ), 'S13 確認画面を表示（判定・発表枠と印字の一致・実行用トークン）' );
 $token = $m[1] ?? '';
 $_POST = $_REQUEST = array( 'eawi_step' => 'execute', '_wpnonce' => wp_create_nonce( 'eawi_execute' ), 'eawi_token' => $token );
 ob_start();
 EAWI_Admin::render();
 $html2 = ob_get_clean();
-t( false !== strpos( $html2, '同じ内容のため変更しませんでした' ) || false !== strpos( $html2, '差し替えました' ) || false !== strpos( $html2, '取り込みを止めました' ), 'S13 実行画面', strip_tags( substr( $html2, 0, 300 ) ) );
+t( false !== strpos( $html2, '同じ内容のため変更しませんでした' ) && false === strpos( $html2, 'notice-error' ), 'S13 実行画面（11/30週は同じ内容なので変更なし）', strip_tags( substr( $html2, 0, 300 ) ) );
 ob_start();
 EAWI_Admin::render(); // 同じトークンで2回目
 $html3 = ob_get_clean();
@@ -203,8 +235,80 @@ try {
 	t( true, 'S13 管理者以外は画面を使えない' );
 }
 
+wp_set_current_user( 1 );
+
+// S14: リビジョンが1件も無い記事（wp_insert_post で作っただけ）→ 取り込み前の内容をリビジョンに残してから更新する
+$two  = blocks_text( fresh( $copy->ID )->post_content );
+$orig = $two['ea-weekly-20261130'] . "\n&nbsp;\n" . $two['ea-weekly-20261123'];
+$np   = wp_insert_post( wp_slash( array( 'post_type' => 'report', 'post_status' => 'private', 'post_title' => '【試験】リビジョン無し', 'post_name' => 'eawi-norev', 'post_content' => $orig ) ), true );
+t( ! is_wp_error( $np ) && 0 === count( wp_get_post_revisions( $np ) ), 'S14 前提: リビジョンが0件の記事' );
+$p       = EAWI_Importer::prepare( '2026-12-07', EAWI_Importer::MODE_TEST_EXISTING, $np );
+$r       = EAWI_Importer::execute( $p );
+$pre_rev = ! empty( $r['revisions']['pre_import_id'] ) ? get_post( $r['revisions']['pre_import_id'] ) : null;
+t( $r['ok'] && 'insert' === $r['action'] && $pre_rev && $pre_rev->post_content === $orig && 0 === $r['revisions']['before'] && 2 === $r['revisions']['after'], 'S14 取り込み前の内容がリビジョンに残る（0件→2件）', json_encode( $r['revisions'] ?? $r, JSON_UNESCAPED_UNICODE ) );
+t( fresh( $np )->post_content === $p['block'] . "\n&nbsp;\n" . $orig, 'S14 本文は先頭に「週＋区切り」を足しただけ' );
+
+// S15: 保存時の処理（ほかのプラグインのフィルターなどを想定）が、触れていない週と週の間を変えた → 失敗として取り込み前に戻す
+$tamper_from = fresh( $copy->ID )->post_content;
+$cb          = blocks_text( $tamper_from );
+$stale1130   = str_replace( '作成日：', '作成日（古い版）：', $cb['ea-weekly-20261130'] );
+wp_update_post( wp_slash( array( 'ID' => $copy->ID, 'post_content' => str_replace( $cb['ea-weekly-20261130'], $stale1130, $tamper_from ) ) ) );
+$pre15                = fresh( $copy->ID )->post_content;
+$p                    = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
+$GLOBALS['eawi_once'] = true;
+$gap_filter           = function ( $content ) {
+	if ( empty( $GLOBALS['eawi_once'] ) ) {
+		return $content;
+	}
+	$GLOBALS['eawi_once'] = false;
+	$c                    = wp_unslash( $content );
+	$f                    = EAWI_Splicer::find_blocks( $c );
+	foreach ( $f['blocks'] as $i => $b ) {
+		if ( 'ea-weekly-20261109' === $b['id'] && $i > 0 ) {
+			$prev = $f['blocks'][ $i - 1 ];
+			$c    = substr( $c, 0, $prev['end'] ) . "\n<p>&nbsp;</p>\n" . substr( $c, $b['start'] );
+		}
+	}
+	return wp_slash( $c );
+};
+add_filter( 'content_save_pre', $gap_filter, 999 );
+$r = EAWI_Importer::execute( $p );
+remove_filter( 'content_save_pre', $gap_filter, 999 );
+t( $p['importable'] && ! $r['ok'] && false !== strpos( $r['error'], '週と週の間' ) && false !== strpos( $r['error'], '戻しました' ), 'S15 触れていない週の間が保存時に変わったら、失敗として取り込み前に戻す', $r['error'] ?? json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+t( fresh( $copy->ID )->post_content === $pre15, 'S15 記事は取り込み前の内容に戻っている' );
+
+// S16: リビジョンが残らない設定 → 取り込まない
+remove_post_type_support( 'report', 'revisions' );
+$p = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
+t( ! $p['importable'] && false !== strpos( implode( ' ', $p['blocking'] ), 'リビジョンが残らない' ), 'S16 リビジョンが残らない設定なら取り込まない', json_encode( $p['blocking'], JSON_UNESCAPED_UNICODE ) );
+add_post_type_support( 'report', 'revisions' );
+
+// S17: 本番モードで月号を「公開」で作る（前月号が無い月: 10月号）
+$p = EAWI_Importer::prepare( '2026-10-26', EAWI_Importer::MODE_AUTO );
+t( $p['importable'] && 'create' === $p['plan']['action'] && 0 === $p['create']['prev_post_id'] && 0 === $p['create']['thumbnail_id'], 'S17 prepare: 10月号を新規作成（前月号が無いので見出し画像なし・作成者は現在のユーザー）', json_encode( $p['blocking'] ?? array(), JSON_UNESCAPED_UNICODE ) );
+$r     = EAWI_Importer::execute( $p, 'publish' );
+$oct   = $r['ok'] ? fresh( $r['post_id'] ) : null;
+$terms = $oct ? array_map( 'intval', wp_get_object_terms( $oct->ID, 'group', array( 'fields' => 'ids' ) ) ) : array();
+t( $r['ok'] && $oct && 'publish' === $oct->post_status && '202610' === $oct->post_name && '2026年10月｜指標・要人発言' === $oct->post_title && $oct->post_content === $p['block'] && array( 295 ) === $terms && 1 === (int) $oct->post_author, 'S17 結果: 公開の10月号（タイトル・slug・本文・ターム295・作成者）', json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+t( $oct && count( wp_get_post_revisions( $oct->ID ) ) >= 1 && ! empty( $r['cache']['cleared'] ), 'S17 公開にした時点でリビジョンがあり、キャッシュ削除を呼んだ' );
+$resp = wp_remote_get( 'http://127.0.0.1:8080/report/202610/', array( 'timeout' => 20 ) );
+t( ! is_wp_error( $resp ) && 200 === (int) wp_remote_retrieve_response_code( $resp ) && false !== strpos( wp_remote_retrieve_body( $resp ), 'data-ea-report-meta="ea-weekly-20261026"' ), 'S17 公開ページに10/26週が表示される' );
+
+// S18: 週の一覧（GitHubに台帳がある週を新しい順。初期値は最新の週）
+$weeks  = EAWI_Source::available_weeks( true );
+$sorted = $weeks;
+rsort( $sorted );
+t( $weeks && $weeks === $sorted && in_array( '2026-12-07', $weeks, true ) && $weeks[0] >= '2026-12-07', 'S18 週の一覧は新しい順で、12/7週を含む', implode( ',', $weeks ) );
+$_POST                     = array();
+$_REQUEST                  = array();
+$_SERVER['REQUEST_METHOD'] = 'GET';
+ob_start();
+EAWI_Admin::render();
+$form = ob_get_clean();
+t( $weeks && preg_match( '/<option value="([0-9-]+)"([^>]*)>([^<]*)<\/option>/u', $form, $om ) && $om[1] === $weeks[0] && false !== strpos( $om[2], 'selected' ) && false !== strpos( $om[3], '（最新）' ), 'S18 最初の画面: 最新の週が初期値で「（最新）」と表示される', $om[0] ?? '' );
+
 $n = count( $GLOBALS['eawi_results'] );
-if ( $n < 30 ) {
+if ( $n < 50 ) {
 	fwrite( STDOUT, "FAILED: 確認の件数が少なすぎます（{$n}件）。テストが途中で止まった可能性\n" );
 	exit( 1 );
 }

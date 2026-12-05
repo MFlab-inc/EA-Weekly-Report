@@ -3,10 +3,14 @@
  * 台帳（data/ledger/YYYY-MM-DD.json）の要約（WordPressに依存しない純粋なPHP）。
  *
  * 確認画面に出す「判定・生成日時・★★★件数・発表枠」を台帳から計算する。
- * 発表枠の数え方は、週報の描画（scripts/render/ledger-to-week-input.js の windowGroupsForDay と
- * buildDays）と同じ: 月〜金の各日について、時刻のある★★★イベントを bundle_id（無ければ単独）で
- * まとめた数。週末スピルオーバー（金曜の市場クローズ前に入る土曜分）も同じ数え方で加える。
- * この一致はリポジトリのテスト（test/wp-importer.test.js）で全台帳について確認している。
+ * 数え方は、週報の冒頭に印字される「最重要（★★★）N件 ／ 発表枠 M」と同じ
+ * （scripts/render/build-report-data.js の star3Total と releaseWindowCount）:
+ * - 対象は、月〜金（date_jst）のイベントと、土曜（date_jst）で is_weekend_spillover のイベント。
+ * - ★★★件数: 対象のうち importance 3 の件数。
+ * - 発表枠: 対象のうち importance 3 のイベントを「日付（date_jst）｜時刻（datetime_jst の HH:MM、
+ *   無ければ null）」でまとめた数（同じ日・同じ時刻の複数の発表は1枠）。
+ * この一致はリポジトリのテスト（test/wp-importer.test.js）で、全台帳について週報の描画処理と
+ * 突き合わせて確認している。
  *
  * @package EA_Weekly_Importer
  */
@@ -22,7 +26,7 @@ class EAWI_Ledger {
 	 * @param string $expected_ymd 選んだ週の月曜（YYYY-MM-DD）。
 	 * @return array{ok:bool, error?:string, outcome?:string, importable?:bool, generated_at?:string,
 	 *               target_week_start?:string, target_week_end?:string, events?:int, star3?:int,
-	 *               windows?:int, holds?:array}
+	 *               windows?:int, event_ids?:string[], holds?:array}
 	 */
 	public static function summarize( $json, $expected_ymd ) {
 		$data = json_decode( $json, true );
@@ -36,12 +40,25 @@ class EAWI_Ledger {
 		}
 		$outcome = isset( $meta['outcome'] ) ? (string) $meta['outcome'] : '';
 
-		$star3 = 0;
-		foreach ( $data['events'] as $ev ) {
-			if ( isset( $ev['importance'] ) && 3 === (int) $ev['importance'] ) {
-				$star3++;
-			}
+		$in_week = self::events_in_week( $data['events'], $start );
+		if ( null === $in_week ) {
+			return array( 'ok' => false, 'error' => '台帳の対象週の日付を読み取れません' );
 		}
+		$star3     = 0;
+		$windows   = array();
+		$event_ids = array();
+		foreach ( $in_week as $ev ) {
+			if ( isset( $ev['event_id'] ) ) {
+				$event_ids[] = (string) $ev['event_id'];
+			}
+			if ( ! isset( $ev['importance'] ) || 3 !== (int) $ev['importance'] ) {
+				continue;
+			}
+			$star3++;
+			$time = ( isset( $ev['datetime_jst'] ) && is_string( $ev['datetime_jst'] ) && '' !== $ev['datetime_jst'] ) ? substr( $ev['datetime_jst'], 11, 5 ) : 'null';
+			$windows[ (string) $ev['date_jst'] . '|' . $time ] = true;
+		}
+		sort( $event_ids );
 
 		return array(
 			'ok'                => true,
@@ -50,42 +67,90 @@ class EAWI_Ledger {
 			'generated_at'      => isset( $meta['generated_at'] ) ? (string) $meta['generated_at'] : '',
 			'target_week_start' => $start,
 			'target_week_end'   => isset( $meta['target_week_end'] ) ? (string) $meta['target_week_end'] : '',
-			'events'            => count( $data['events'] ),
+			'events'            => count( $in_week ),
 			'star3'             => $star3,
-			'windows'           => self::count_windows( $data['events'], $start ),
+			'windows'           => count( $windows ),
+			'event_ids'         => $event_ids,
 			'holds'             => isset( $meta['holds'] ) && is_array( $meta['holds'] ) ? $meta['holds'] : array(),
 		);
 	}
 
-	/** 発表枠の数（ledger-to-week-input.js と同じ数え方） */
-	public static function count_windows( array $events, $week_start ) {
-		$days = array();
-		$base = DateTime::createFromFormat( '!Y-m-d', $week_start, new DateTimeZone( 'UTC' ) );
-		if ( ! $base ) {
-			return 0;
+	/**
+	 * 週報に載る対象のイベント（月〜金の各日と、土曜の週末スピルオーバー）。
+	 * 週報の描画（ledger-to-week-input.js の buildDays）と同じ選び方。
+	 *
+	 * @return array|null 日付を読み取れなければ null。
+	 */
+	public static function events_in_week( array $events, $week_start ) {
+		$base = DateTime::createFromFormat( '!Y-m-d', (string) $week_start, new DateTimeZone( 'UTC' ) );
+		if ( ! $base || $base->format( 'Y-m-d' ) !== $week_start ) {
+			return null;
 		}
+		$days = array();
 		for ( $i = 0; $i < 5; $i++ ) {
 			$d      = clone $base;
 			$days[] = $d->modify( '+' . $i . ' day' )->format( 'Y-m-d' );
 		}
 		$sat      = clone $base;
 		$saturday = $sat->modify( '+5 day' )->format( 'Y-m-d' );
-		$keys     = array();
+		$out      = array();
 		foreach ( $events as $ev ) {
-			if ( ! isset( $ev['importance'] ) || 3 !== (int) $ev['importance'] || empty( $ev['datetime_jst'] ) || empty( $ev['date_jst'] ) ) {
+			if ( ! is_array( $ev ) || ! isset( $ev['date_jst'] ) ) {
 				continue;
 			}
 			$date = (string) $ev['date_jst'];
-			if ( in_array( $date, $days, true ) ) {
-				// 平日カード: その日のイベントすべてが対象
-			} elseif ( $date === $saturday && ! empty( $ev['is_weekend_spillover'] ) ) {
-				// 金曜カードに載る週末スピルオーバー
-			} else {
-				continue;
+			if ( in_array( $date, $days, true ) || ( $date === $saturday && ! empty( $ev['is_weekend_spillover'] ) ) ) {
+				$out[] = $ev;
 			}
-			$bundle = ! empty( $ev['bundle_id'] ) ? 'b:' . $ev['bundle_id'] : 'solo:' . ( isset( $ev['event_id'] ) ? $ev['event_id'] : md5( json_encode( $ev ) ) );
-			$keys[ $date . '|' . $bundle ] = true;
 		}
-		return count( $keys );
+		return $out;
+	}
+
+	/**
+	 * 週報HTMLが、この台帳から作られたものかを確かめる（GitHubの配信は台帳とHTMLを別々に
+	 * キャッシュするため、生成の直後は古い版と新しい版が混ざって届くことがある）。
+	 * - HTMLに載っているイベントID（data-ea-event-id）の集合が、台帳の対象イベントと一致すること
+	 * - HTMLの「最重要（★★★）N件 ／ 発表枠 M」が、台帳から数えた値と一致すること
+	 *
+	 * @param array  $summary summarize() の戻り値。
+	 * @param string $block   週ブロックのHTML。
+	 * @return array{ok:bool, error?:string, html_star3?:int|null, html_windows?:int|null}
+	 */
+	public static function cross_check( array $summary, $block ) {
+		$retry = '（GitHubの配信が新しい版へ切り替わる途中の可能性があります。数分おいてから、もう一度確認画面を出してください）';
+		if ( false === preg_match_all( '/\sdata-ea-event-id="([^"]*)"/', $block, $m ) ) {
+			return array( 'ok' => false, 'error' => '週報HTMLのイベントIDを読み取れません' );
+		}
+		$html_ids = $m[1];
+		if ( count( $html_ids ) !== count( array_unique( $html_ids ) ) ) {
+			return array( 'ok' => false, 'error' => '週報HTMLに同じイベントIDが2回以上あります' );
+		}
+		sort( $html_ids );
+		if ( $html_ids !== $summary['event_ids'] ) {
+			$only_l = array_values( array_diff( $summary['event_ids'], $html_ids ) );
+			$only_h = array_values( array_diff( $html_ids, $summary['event_ids'] ) );
+			return array(
+				'ok'    => false,
+				'error' => sprintf(
+					'台帳と週報HTMLの掲載イベントが一致しません（台帳だけ: %s ／ HTMLだけ: %s）%s',
+					$only_l ? implode( ', ', array_slice( $only_l, 0, 5 ) ) : 'なし',
+					$only_h ? implode( ', ', array_slice( $only_h, 0, 5 ) ) : 'なし',
+					$retry
+				),
+			);
+		}
+		$html_star3   = null;
+		$html_windows = null;
+		if ( preg_match( '/最重要（★★★）(\d+)件 ／ 発表枠 (\d+)/u', $block, $h ) ) {
+			$html_star3   = (int) $h[1];
+			$html_windows = (int) $h[2];
+			if ( $html_star3 !== $summary['star3'] || $html_windows !== $summary['windows'] ) {
+				return array(
+					'ok'    => false,
+					'error' => sprintf( '台帳から数えた値（★★★ %d件・発表枠 %d）と、週報HTMLに印字された値（★★★ %d件・発表枠 %d）が一致しません%s', $summary['star3'], $summary['windows'], $html_star3, $html_windows, $retry ),
+				);
+			}
+		}
+		return array( 'ok' => true, 'html_star3' => $html_star3, 'html_windows' => $html_windows );
 	}
 }
