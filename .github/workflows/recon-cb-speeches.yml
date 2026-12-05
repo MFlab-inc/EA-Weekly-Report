@@ -17,8 +17,9 @@ jobs:
         with: { node-version: '20' }
       - run: npm ci
       - name: 本番と同じ経路（checkWeeklyScrapeSource）で3ソースを再実行
+        continue-on-error: true
         run: |
-          cat > /tmp/rerun.mjs <<'JS'
+          cat > ./_recon_rerun.mjs <<'JS'
           import { readFileSync } from 'node:fs';
           import { checkWeeklyScrapeSource, USER_AGENT } from './scripts/checkers/harness.mjs';
           import { createRequire } from 'node:module';
@@ -38,7 +39,7 @@ jobs:
             console.log(`### ${id}:`, JSON.stringify({ ok: r.ok, reason: r.reason, fetched: r.fetched, foundKinds: r.foundKinds, rowCount: (r.rows || r.matchedRows || []).length }));
           }
           JS
-          node /tmp/rerun.mjs
+          node ./_recon_rerun.mjs
       - name: 生の応答を保存（本番と同じくNode標準fetch・独自ヘッダー無し）
         run: |
           mkdir -p /tmp/raw
