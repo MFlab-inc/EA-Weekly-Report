@@ -3326,6 +3326,7 @@
       "access": {
         "robots_check": true,
         "provides_exact_time": true,
+        "known_access_block": { "http_status": 403, "since": "2026-12-05", "review_after": "2027-01-02", "note": "2026-12-05確認（12/7週の生成失敗[Issue #69]の調査）: bankofcanada.caは、GitHub Actionsからの独自ヘッダー無し（Node標準のUser-Agent）の要求に、サイト全体でAkamaiの「Access Denied」（HTTP 403）を返す。本パイプラインの対象URL取得はこの形で送っているため、講演フィード（content_type/speeches/feed/）が毎回403になる。同じURLに本プロジェクト自身の申告UA（SPEC §3.6のMFlab-EA-Weekly/1.0、robots.txt確認では既に送っているもの）を付けると200が返ることも同日GitHub Actions上で確認した（申告UAを対象URL取得にも付ける修正は、しょうさん指示によりこの対応には含めず別途判断）。11/28の生成時は取得できていた。しょうさん決定（案B）により、このステータスでの全URL取得失敗に限り「2件以上同時失敗＝HOLD」の判定から除外し、単独のWARNとして扱う（scripts/checkers/harness.mjsのisKnownAccessBlockFailure）。見直し条件（しょうさん指示）: review_after（2027-01-02）は、12/5・12/12・12/19・12/26の4回の週次生成で403が続いた場合に、その次の生成で【要判断】の強いWARNを出すための期限。その時点で、例外を続ける（review_afterを延長）・外す・申告UAの修正を入れる、のいずれかを判断する。取得に成功した週は「解消の可能性」のWARNが出るので、続けて成功するならこの設定を削除する" },
         "targets": [
           { "label": "speeches_feed", "url": "https://www.bankofcanada.ca/content_type/speeches/feed/" }
         ]
