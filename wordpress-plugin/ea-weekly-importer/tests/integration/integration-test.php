@@ -8,14 +8,15 @@
  * 公開の月号 202611（11月号の再現。古い2週はTinyMCE風に整形）、その非公開コピー 202611-copy、見出し画像。
  */
 
-$results = array();
-$failed  = 0;
+// wp eval-file はファイルを関数の中で実行するため、結果は $GLOBALS に明示的に持つ
+$GLOBALS['eawi_results'] = array();
+$GLOBALS['eawi_failed']  = 0;
 function t( $ok, $name, $detail = '' ) {
-	global $results, $failed;
-	$results[] = ( $ok ? 'OK   ' : 'NG   ' ) . $name . ( $detail ? ' — ' . $detail : '' );
+	$GLOBALS['eawi_results'][] = ( $ok ? 'OK   ' : 'NG   ' ) . $name . ( $detail ? ' — ' . $detail : '' );
 	if ( ! $ok ) {
-		$failed++;
+		$GLOBALS['eawi_failed']++;
 	}
+	fwrite( STDOUT, end( $GLOBALS['eawi_results'] ) . "\n" );
 }
 function by_slug( $slug ) {
 	$p = get_posts( array( 'post_type' => 'report', 'name' => $slug, 'post_status' => array( 'publish', 'draft', 'private', 'pending' ), 'numberposts' => 1 ) );
@@ -197,8 +198,12 @@ try {
 	t( true, 'S13 管理者以外は画面を使えない' );
 }
 
-echo implode( "\n", $results ), "\n";
-echo $failed ? "FAILED: $failed\n" : "ALL PASSED (" . count( $results ) . ")\n";
-if ( $failed ) {
+$n = count( $GLOBALS['eawi_results'] );
+if ( $n < 30 ) {
+	fwrite( STDOUT, "FAILED: 確認の件数が少なすぎます（{$n}件）。テストが途中で止まった可能性\n" );
+	exit( 1 );
+}
+fwrite( STDOUT, $GLOBALS['eawi_failed'] ? "FAILED: {$GLOBALS['eawi_failed']} / $n\n" : "ALL PASSED ($n)\n" );
+if ( $GLOBALS['eawi_failed'] ) {
 	exit( 1 );
 }
