@@ -11,9 +11,11 @@ GitHub（MFlab-inc/EA-Weekly-Report）で公開している週報HTMLを、管�
 
 * 管理画面「ツール ＞ EA週報を取り込む」（管理者のみ）。
 * 取得先は https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/ の固定のファイル（data/ledger/YYYY-MM-DD.json と output/ea-weekly-YYYYMMDD.html）だけです。パスワードやトークンは使いません。
-* 確認画面で、台帳の判定（PUBLISH_READY のときだけ取り込める）・生成日時・★★★の件数・発表枠・処理内容を確かめてから取り込みます。
+* 確認画面で、台帳の判定（PUBLISH_READY のときだけ取り込める）・生成日時・★★★の件数・発表枠（週報HTMLの印字と照合）・処理内容を確かめてから取り込みます。台帳と週報HTMLの内容が一致しないときは取り込みません。
+* 取り込むHTMLは、決まった形のタグ・属性だけを認めます（script・イベント属性・https 以外のリンク・ショートコードなどは拒否）。
 * 月号は週の月曜日の月で決まります（11/30週は11月号）。同じ週があればその週だけを差し替え、無ければ新しい週が上の並びを保つ位置（通常は先頭）に区切りごと追加します。ほかの週には触れません。
-* 保存はリビジョンが残る通常の更新です。WP Fastest Cache があれば、その記事のキャッシュを削除します（wpfc_clear_post_cache_by_id）。
+* 保存は通常の更新です。更新の直前に取り込み前の内容をリビジョンとして残し、残せないときは取り込みません。保存後に、取り込んだ週以外（ほかの週・週と週の間・先頭・末尾）が変わっていれば、取り込み前の内容に戻します。
+* WP Fastest Cache があれば、その記事のキャッシュを削除します（wpfc_clear_post_cache_by_id）。
 
 詳しい導入手順・試験手順は、リポジトリの docs/wordpress-importer-guide.md を参照してください。
 
