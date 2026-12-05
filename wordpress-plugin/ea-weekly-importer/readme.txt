@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPL-2.0-or-later
 
 GitHub（MFlab-inc/EA-Weekly-Report）で公開している週報HTMLを、管理画面のボタン操作で月ごとの記事へ取り込みます。
@@ -20,6 +20,9 @@ GitHub（MFlab-inc/EA-Weekly-Report）で公開している週報HTMLを、管�
 詳しい導入手順・試験手順は、リポジトリの docs/wordpress-importer-guide.md を参照してください。
 
 == 変更履歴 ==
+
+= 1.0.1 =
+* 月号を新しく作るときの確認画面に、PHPの警告（Undefined array key "position"）が出ていたのを修正。取り込みの動作は変わりません。
 
 = 1.0.0 =
 * 最初の版。
