@@ -80,6 +80,7 @@ class EAWI_Splicer {
 
 	/**
 	 * $start にある <div ...> に対応する </div> の直後の位置を返す（入れ子の div を数える。コメントは読み飛ばす）。
+	 * ブラウザと同じく、<div ... /> も開きタグとして数える（div は / で閉じられない）。
 	 *
 	 * @return int|false
 	 */
@@ -111,9 +112,7 @@ class EAWI_Splicer {
 					return false;
 				}
 			} else {
-				if ( '/>' !== substr( $tag, -2 ) ) {
-					$depth++;
-				}
+				$depth++;
 				$pos = $at + strlen( $tag );
 			}
 		}
@@ -194,7 +193,19 @@ class EAWI_Splicer {
 			}
 			$gap = substr( $content, $blocks[ $i - 1 ]['end'], $blocks[ $i ]['start'] - $blocks[ $i - 1 ]['end'] );
 			if ( ! self::is_separator_like( $gap ) ) {
+				if ( '' === trim( $gap ) ) {
+					return array( 'ok' => false, 'error' => sprintf( '%s と %s の間に、区切り（&nbsp; の行）がありません（%s）。本文の構造が想定と違うため止めました', $blocks[ $i - 1 ]['id'], $blocks[ $i ]['id'], self::preview( $gap ) ) );
+				}
 				return array( 'ok' => false, 'error' => sprintf( '%s と %s の間に、区切り（&nbsp; の行）以外の内容があります（%s）。本文の構造が想定と違うため止めました', $blocks[ $i - 1 ]['id'], $blocks[ $i ]['id'], self::preview( $gap ) ) );
+			}
+		}
+		// 最初の週より前・最後の週より後に、閉じタグ </div> が余っていないこと（週の終わりを読み違えた残りを見逃さない）
+		if ( $n > 0 ) {
+			foreach ( array( '最初の週より前' => substr( $content, 0, $blocks[0]['start'] ), '最後の週より後' => substr( $content, $blocks[ $n - 1 ]['end'] ) ) as $where => $part ) {
+				$bal = self::div_balance( $part );
+				if ( null === $bal || $bal < 0 ) {
+					return array( 'ok' => false, 'error' => sprintf( '本文の%sに、対応する開きタグの無い </div> があります。週の終わりを正しく読み取れていない恐れがあるため止めました', $where ) );
+				}
 			}
 		}
 
@@ -209,9 +220,12 @@ class EAWI_Splicer {
 			}
 		}
 
-		// 追加の前に: 取り込む週の目印が、週ブロック以外の形で本文に残っていないこと（二重に入るのを防ぐ）
-		if ( false !== stripos( $content, $id ) ) {
-			return array( 'ok' => false, 'error' => sprintf( '本文に「%s」という文字列がありますが、週ブロックとしては読み取れません。二重に入るのを防ぐため止めました', $id ) );
+		// 追加の前に: 取り込む週の目印・対象週の属性が、週ブロック以外の形で本文に残っていないこと（二重に入るのを防ぐ）
+		$week_attr = 'data-ea-target-start="' . substr( $ymd, 0, 4 ) . '-' . substr( $ymd, 4, 2 ) . '-' . substr( $ymd, 6, 2 ) . '"';
+		foreach ( array( $id, $week_attr ) as $needle ) {
+			if ( false !== stripos( $content, $needle ) ) {
+				return array( 'ok' => false, 'error' => sprintf( '本文に「%s」という文字列がありますが、週ブロックとしては読み取れません（目印の無い同じ週のコピーなど）。二重に入るのを防ぐため止めました', $needle ) );
+			}
 		}
 
 		if ( empty( $blocks ) ) {
@@ -398,6 +412,22 @@ class EAWI_Splicer {
 		return array( 'blocks' => $out, 'gaps' => $gaps, 'head' => $head, 'tail' => $tail );
 	}
 
+	/**
+	 * 文字列の中の <div の数から </div> の数を引いた値（コメントは読み飛ばす）。読み取れなければ null。
+	 */
+	private static function div_balance( $text ) {
+		$text = preg_replace( '/<!--.*?(?:-->|$)/s', '', $text );
+		if ( null === $text ) {
+			return null;
+		}
+		$open  = preg_match_all( '/<div\b/i', $text );
+		$close = preg_match_all( '/<\/div\s*>/i', $text );
+		if ( false === $open || false === $close ) {
+			return null;
+		}
+		return $open - $close;
+	}
+
 	/** エラー表示用に、短く切った文字列（改行などは見える形にする） */
 	private static function preview( $text ) {
 		$t = (string) json_encode( substr( $text, 0, 80 ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE );
@@ -410,26 +440,36 @@ class EAWI_Splicer {
 	/** 閉じタグを持たないタグ */
 	const VOID_TAGS = array( 'br', 'hr' );
 
-	/** 使ってよい属性（このほかに data-ea-* と aria-*） */
-	const ALLOWED_ATTRS = array( 'class', 'style', 'href', 'rel', 'target', 'title', 'id', 'lang', 'colspan', 'rowspan', 'role' );
+	/** 使ってよい属性（このほかに data-ea-*）。週報の描画が使うものだけ */
+	const ALLOWED_ATTRS = array( 'class', 'style', 'href', 'rel', 'target' );
+
+	/** style の中で使ってよいCSSの関数（外部の画像などを読み込むもの url・image-set などは含めない） */
+	const ALLOWED_CSS_FUNCTIONS = array( 'linear-gradient', 'radial-gradient', 'rgb', 'rgba', 'hsl', 'hsla', 'translate', 'translatex', 'translatey', 'rotate', 'scale', 'clamp', 'calc', 'min', 'max' );
 
 	/**
 	 * 取り込むHTMLの安全確認（自分たちのリポジトリの内容だが、念のため確認する）。
 	 * 「使ってよいもの」だけを認める方式: 決まった形のタグ・属性・コメント以外が1つでもあれば拒否する。
 	 * - 文字コードが正しい UTF-8 であること
-	 * - タグは ALLOWED_TAGS だけ、属性は ALLOWED_ATTRS と data-ea-*・aria-* だけで、値は必ず "…" で囲む
+	 * - NUL 文字を含まないこと
+	 * - タグは ALLOWED_TAGS だけ、属性は ALLOWED_ATTRS と data-ea-* だけで、値は必ず "…" で囲む
 	 *   （イベント属性 on… や、src を持つ要素はそもそも認めない）
-	 * - リンク（href）は、文字参照を戻し、空白・制御文字を除いたうえで https:// で始まること
-	 * - style に expression・url(・javascript・@import などを含まないこと
-	 * - タグの開き・閉じが対応していること。コメントは <!-- … --> の普通の形だけ
-	 * - ショートコード（[name] の形）を含まないこと（表示のたびに実行されるため）
-	 * - 読者向けに使わない語（「JST」「仮想通貨」）を含まないこと
+	 * - リンク（href）は、文字参照を戻し、空白・制御文字を除いたうえで https://（ホスト名つき）で始まること。
+	 *   rel は noopener・noreferrer・nofollow だけ、target は _blank・_self だけ
+	 * - style で使うCSSの関数は ALLOWED_CSS_FUNCTIONS だけ。expression・javascript・@import・
+	 *   position:fixed・バックスラッシュ・CSSコメントを含まないこと
+	 * - タグの開き・閉じが対応していること。コメントは週報の見出しの形（<!-- ▼ … -->）だけ
+	 *   （WordPress が解釈するコメント <!-- wp:… -->・<!--more-->・<!--nextpage--> などを入れない）
+	 * - WordPress がショートコードとして読む形（[ の直後に名前の文字）を含まないこと（表示のたびに実行されるため）
+	 * - 読者向けに使わない語（「JST」「仮想通貨」）を、HTMLの文字列にも、表示される文字（タグを除き文字参照を戻したもの）にも含まないこと
 	 *
 	 * @return true|string
 	 */
 	public static function safety_check( $block ) {
 		if ( 1 !== preg_match( '//u', $block ) ) {
 			return '取り込むHTMLの文字コードが UTF-8 として正しくありません';
+		}
+		if ( false !== strpos( $block, "\0" ) ) {
+			return '取り込むHTMLに NUL 文字が含まれています';
 		}
 		$ws    = '[ \t\n\r\f]';
 		$open  = '/\G<([A-Za-z][A-Za-z0-9]*)((?:' . $ws . '+[A-Za-z][A-Za-z0-9-]*="[^"<>]*")*)' . $ws . '*(\/?)>/';
@@ -449,8 +489,8 @@ class EAWI_Splicer {
 					return '取り込むHTMLに、閉じていないコメントがあります';
 				}
 				$body = substr( $block, $pos + 4, $end - $pos - 4 );
-				if ( '' !== $body && ( '>' === $body[0] || 0 === strpos( $body, '->' ) || false !== strpos( $body, '--' ) || '-' === substr( $body, -1 ) ) ) {
-					return '取り込むHTMLに、想定外の形のコメントがあります';
+				if ( ! preg_match( '/^ ▼ [^<>\[\]{}\-!]+ $/u', $body ) ) {
+					return sprintf( '取り込むHTMLに、想定外の形のコメント（%s）があります', self::preview( '<!--' . $body . '-->' ) );
 				}
 				$pos = $end + 3;
 				continue;
@@ -493,49 +533,63 @@ class EAWI_Splicer {
 		if ( ! empty( $stack ) ) {
 			return sprintf( '取り込むHTMLに、閉じていないタグ <%s> があります', end( $stack ) );
 		}
-		$sc = preg_match( '/\[\/?[A-Za-z_][A-Za-z0-9_-]*[ \t\n\r\f\]\/]/', $block, $m );
+		// WordPress（do_shortcode）は「[」または「[/」の直後の、< > & / [ ] = 空白・制御文字 以外の文字の並びを名前として読む
+		$sc = preg_match( '/\[\/?[^<>&\/\[\]\x00-\x20=]/u', $block, $m );
 		if ( false === $sc ) {
 			return '取り込むHTMLを確認できませんでした（正規表現の処理でエラー）';
 		}
 		if ( $sc ) {
 			return sprintf( '取り込むHTMLに、ショートコードの形の文字列（%s）が含まれています', $m[0] );
 		}
-		$w = preg_match( '/JST|仮想通貨/u', $block, $m );
-		if ( false === $w ) {
-			return '取り込むHTMLを確認できませんでした（正規表現の処理でエラー）';
-		}
-		if ( $w ) {
-			return sprintf( '取り込むHTMLに読者向けに使わない語（%s）が含まれています', $m[0] );
+		$visible = preg_replace( '/<!--.*?-->|<[^>]*>/s', '', $block );
+		$visible = null === $visible ? null : html_entity_decode( $visible, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		foreach ( array( $block, $visible ) as $text ) {
+			$w = null === $text ? false : preg_match( '/JST|仮想通貨/u', $text, $m );
+			if ( false === $w ) {
+				return '取り込むHTMLを確認できませんでした（正規表現の処理でエラー）';
+			}
+			if ( $w ) {
+				return sprintf( '取り込むHTMLに読者向けに使わない語（%s）が含まれています', $m[0] );
+			}
 		}
 		return true;
 	}
 
 	/** 属性1つの確認。問題があれば説明、無ければ null */
 	private static function attribute_problem( $attr, $raw ) {
-		if ( ! in_array( $attr, self::ALLOWED_ATTRS, true ) && ! preg_match( '/^(?:data-ea-[a-z0-9-]+|aria-[a-z-]+)$/', $attr ) ) {
+		if ( ! in_array( $attr, self::ALLOWED_ATTRS, true ) && ! preg_match( '/^data-ea-[a-z0-9-]+$/', $attr ) ) {
 			return sprintf( '使えない属性 %s があります', $attr );
 		}
 		$value = html_entity_decode( $raw, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		switch ( $attr ) {
 			case 'href':
 				$url = preg_replace( '/[\x00-\x20\x7F]+/', '', $value );
-				if ( null === $url || ! preg_match( '#^https://[^/?\#]+#i', $url ) ) {
+				if ( null === $url || ! preg_match( '#^https://[A-Za-z0-9][A-Za-z0-9.-]*(?::\d+)?(?:[/?\#]|$)#', $url ) ) {
 					return sprintf( 'https:// 以外のリンク（%s）があります', self::preview( $raw ) );
 				}
 				return null;
 			case 'style':
-				if ( preg_match( '/expression|url\s*\(|javascript|vbscript|@import|behavior|binding|\\\\|\/\*|[<>]/i', $value ) ) {
+				if ( preg_match( '/expression|url\s*\(|javascript|vbscript|@import|behavior|binding|\\\\|\/\*|[<>]|position\s*:\s*fixed/i', $value ) ) {
+					return sprintf( '想定外の style（%s）があります', self::preview( $raw ) );
+				}
+				if ( false === preg_match_all( '/([A-Za-z_-][A-Za-z0-9_-]*)\s*\(/', $value, $fn ) ) {
+					return 'style を読み取れません';
+				}
+				foreach ( $fn[1] as $f ) {
+					if ( ! in_array( strtolower( $f ), self::ALLOWED_CSS_FUNCTIONS, true ) ) {
+						return sprintf( 'style に使えないCSSの関数 %s( があります', $f );
+					}
+				}
+				if ( preg_match( '/(?<![A-Za-z0-9_-])\(/', $value ) ) {
 					return sprintf( '想定外の style（%s）があります', self::preview( $raw ) );
 				}
 				return null;
 			case 'target':
 				return in_array( $value, array( '_blank', '_self' ), true ) ? null : sprintf( '想定外の target（%s）があります', self::preview( $raw ) );
 			case 'rel':
-				return preg_match( '/^[a-z ]*$/i', $value ) ? null : sprintf( '想定外の rel（%s）があります', self::preview( $raw ) );
+				return preg_match( '/^(?:noopener|noreferrer|nofollow)(?: (?:noopener|noreferrer|nofollow))*$/', $value ) ? null : sprintf( '想定外の rel（%s）があります', self::preview( $raw ) );
 			case 'class':
 				return preg_match( '/^[A-Za-z0-9_ -]*$/', $value ) ? null : sprintf( '想定外の class（%s）があります', self::preview( $raw ) );
-			case 'id':
-				return preg_match( '/^[A-Za-z][A-Za-z0-9_:.-]*$/', $value ) ? null : sprintf( '想定外の id（%s）があります', self::preview( $raw ) );
 		}
 		return null;
 	}

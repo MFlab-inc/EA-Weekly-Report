@@ -181,7 +181,10 @@ $nb    = blocks_text( fresh( $nov->ID )->post_content );
 $stale = str_replace( '作成日：', '作成日（古い版）：', $nb['ea-weekly-20261130'] );
 global $wpdb;
 $stale_content = str_replace( $nb['ea-weekly-20261130'], $stale, fresh( $nov->ID )->post_content );
-// リビジョンを作らずに本文を変える（「最新のリビジョンと今の本文が違う」状態）
+// まず通常の更新でリビジョンを1件作る（最新のリビジョン＝今の本文）
+wp_update_post( wp_slash( array( 'ID' => $nov->ID, 'post_content' => fresh( $nov->ID )->post_content ) ) );
+t( count( wp_get_post_revisions( $nov->ID ) ) >= 1, 'S12b 前提: 11月号にリビジョンがある' );
+// そのうえで、リビジョンを作らずに本文を変える（「最新のリビジョンと今の本文が違う」状態）
 $wpdb->update( $wpdb->posts, array( 'post_content' => $stale_content ), array( 'ID' => $nov->ID ) );
 clean_post_cache( $nov->ID );
 $rev_n0 = count( wp_get_post_revisions( $nov->ID ) );
@@ -248,6 +251,26 @@ $pre_rev = ! empty( $r['revisions']['pre_import_id'] ) ? get_post( $r['revisions
 t( $r['ok'] && 'insert' === $r['action'] && $pre_rev && $pre_rev->post_content === $orig && 0 === $r['revisions']['before'] && 2 === $r['revisions']['after'], 'S14 取り込み前の内容がリビジョンに残る（0件→2件）', json_encode( $r['revisions'] ?? $r, JSON_UNESCAPED_UNICODE ) );
 t( fresh( $np )->post_content === $p['block'] . "\n&nbsp;\n" . $orig, 'S14 本文は先頭に「週＋区切り」を足しただけ' );
 
+// S14b: 最新のリビジョンと今の本文が「空白だけ」違う（WordPressは同じとみなして新しいリビジョンを作らない）→ それでも取り込み前の内容を残す
+$y      = fresh( $np )->post_content;
+$yb     = blocks_text( $y );
+$y2     = str_replace( $yb['ea-weekly-20261130'] . "\n&nbsp;\n", $yb['ea-weekly-20261130'] . "\n\n&nbsp;\n", $y );
+$wpdb->update( $wpdb->posts, array( 'post_content' => $y2 ), array( 'ID' => $np ) );
+clean_post_cache( $np );
+$n0      = count( wp_get_post_revisions( $np ) );
+$p       = EAWI_Importer::prepare( '2026-11-16', EAWI_Importer::MODE_TEST_EXISTING, $np );
+$r       = EAWI_Importer::execute( $p );
+$pre_rev = ! empty( $r['revisions']['pre_import_id'] ) ? get_post( $r['revisions']['pre_import_id'] ) : null;
+t( $y2 !== $y && $r['ok'] && 'insert' === $r['action'] && $pre_rev && $pre_rev->post_content === $y2 && count( wp_get_post_revisions( $np ) ) === $n0 + 2, 'S14b 空白だけの違いでも、取り込み前の内容をそのままリビジョンに残す', json_encode( $r['revisions'] ?? $r, JSON_UNESCAPED_UNICODE ) );
+
+// S14c: 試験モードで確認画面を出した後に、試験記事が公開された → 実行しない
+$p = EAWI_Importer::prepare( '2026-11-09', EAWI_Importer::MODE_TEST_EXISTING, $np );
+wp_update_post( array( 'ID' => $np, 'post_status' => 'publish' ) );
+$before_c = fresh( $np )->post_content;
+$r        = EAWI_Importer::execute( $p );
+t( $p['importable'] && ! $r['ok'] && false !== strpos( $r['error'], '試験では' ) && fresh( $np )->post_content === $before_c, 'S14c 実行の時点で試験記事が公開になっていたら書き込まない', $r['error'] ?? '' );
+wp_update_post( array( 'ID' => $np, 'post_status' => 'private' ) );
+
 // S15: 保存時の処理（ほかのプラグインのフィルターなどを想定）が、触れていない週と週の間を変えた → 失敗として取り込み前に戻す
 $tamper_from = fresh( $copy->ID )->post_content;
 $cb          = blocks_text( $tamper_from );
@@ -282,6 +305,15 @@ remove_post_type_support( 'report', 'revisions' );
 $p = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
 t( ! $p['importable'] && false !== strpos( implode( ' ', $p['blocking'] ), 'リビジョンが残らない' ), 'S16 リビジョンが残らない設定なら取り込まない', json_encode( $p['blocking'], JSON_UNESCAPED_UNICODE ) );
 add_post_type_support( 'report', 'revisions' );
+
+// S16b: リビジョンの保存数の上限が小さい（1件）→ 取り込み前のリビジョンが保存の時に消えるため、取り込まない
+$keep1 = function () {
+	return 1;
+};
+add_filter( 'wp_revisions_to_keep', $keep1 );
+$p = EAWI_Importer::prepare( '2026-11-30', EAWI_Importer::MODE_TEST_EXISTING, $copy->ID );
+remove_filter( 'wp_revisions_to_keep', $keep1 );
+t( ! $p['importable'] && false !== strpos( implode( ' ', $p['blocking'] ), '上限' ), 'S16b リビジョンの保存数の上限が1件なら取り込まない', json_encode( $p['blocking'], JSON_UNESCAPED_UNICODE ) );
 
 // S17: 本番モードで月号を「公開」で作る（前月号が無い月: 10月号）
 $p = EAWI_Importer::prepare( '2026-10-26', EAWI_Importer::MODE_AUTO );

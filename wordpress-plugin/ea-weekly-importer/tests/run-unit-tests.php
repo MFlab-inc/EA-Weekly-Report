@@ -148,12 +148,18 @@ $bad_list = array(
 	'a < b', '<a href="http://x.example/">x</a>', '<a href="//evil.example/">x</a>', '<a href="https://ok.example/" target="_top">x</a>',
 	"<span\x0Bonclick=\"x\">t</span>", "<span>\xff</span>", '<span class=a>t</span>', "<span class='a'>t</span>", '<math><mi>x</mi></math>',
 	'<style>p{}</style>', '<form></form>', '<span title="x" srcdoc="y">t</span>',
+	'[gallery=1]', '[gallery&amp;]', '[gallery<br>]', "[gallery\x0B]", '[3dviewer]', '[my.code]', '[/gallery]',
+	'<!-- wp:latest-posts /-->', '<!--more-->', '<!--nextpage-->', '<!-- wp:block {"ref":123} /-->', '<!-- 見出し -->',
+	'<span style="background-image:image-set(\'https://x.example/p.png\' 1x)">t</span>', '<span style="background:-webkit-image-set(\'https://x\' 1x)">t</span>',
+	'<span style="position:fixed;top:0">t</span>', '<span style="color:var(--x)">t</span>', '<span style="width:(1px)">t</span>',
+	'<a href="https://ok.example/" rel="opener">x</a>', '<span id="wpadminbar">t</span>', '<span title="x">t</span>', '<span aria-label="x">t</span>',
+	'JS&#84;', 'JS<span></span>T', '仮想&#36890;貨', "JS\0T", '<a href="https:/\\evil.example/">x</a>', '<a href="https:">x</a>',
 );
 foreach ( $bad_list as $bad ) {
 	$h = '<div data-ea-report-meta="ea-weekly-20261207">' . $bad . '</div>';
 	check( true !== EAWI_Splicer::safety_check( $h ), 'safety_check rejects: ' . json_encode( $bad, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE ) );
 }
-foreach ( array( '<p>ok</p><br>', '<span data-ea-x="1" class="a b" style="color:#fff;">t</span>', '<a href="https://example.com/x?y=1" target="_blank" rel="noopener">x</a>', '<!-- ▼ 見出し -->', '<br/>' ) as $good ) {
+foreach ( array( '<p>ok</p><br>', '<span data-ea-x="1" class="a b" style="color:#fff;">t</span>', '<a href="https://example.com/x?y=1" target="_blank" rel="noopener">x</a>', '<!-- ▼ 見出し -->', '<br/>', '<span style="background:linear-gradient(135deg,rgba(0,0,0,0.1),#fff);transform:translateX(-50%);font-size:clamp(12px,2vw,14px);position:absolute">t</span>', '【注】 [ ] [&nbsp;]' ) as $good ) {
 	$h = '<div data-ea-report-meta="ea-weekly-20261207">' . $good . '</div>';
 	check( true === EAWI_Splicer::safety_check( $h ), 'safety_check accepts: ' . $good );
 }
@@ -219,6 +225,51 @@ $pr  = EAWI_Splicer::plan( $nov, $new1123, '20261123', null );
 $prg = str_replace( $parts[2] . $sep . $parts[3], $parts[2] . $sep . $sep . $parts[3], $pr['new_content'] );
 check( ! EAWI_Splicer::check_structure( $nov, $prg, $pr['blocks_before'], 'replace', 1, 'ea-weekly-20261123', null )['ok'], 'check_structure: 差し替えでも、ほかの週の間が変われば失敗' );
 check( true !== EAWI_Splicer::compare_untouched( $nov, str_replace( $parts[3] . $sep . $parts[4], $parts[3] . "\n\n" . $parts[4], $nov ), 'ea-weekly-20261207' ), 'compare_untouched: 週と週の間の違いも見つける' );
+
+// 17) 台帳と週報HTMLの照合（イベントごと: 時刻・イベント名・重要度）
+$L1207 = json_decode( file_get_contents( "$root/data/ledger/2026-12-07.json" ), true );
+foreach ( array( array( 'datetime_jst', '2026-12-07T19:45:00+09:00', 'gb-official_speech-2026-12-07', '時刻' ), array( 'name_ja', '別の名前', 'gb-official_speech-2026-12-07', 'イベント名' ), array( 'importance', 1, 'jp-bond_auction-2026-12-08', '重要度' ) ) as $mut ) {
+	$M = $L1207;
+	foreach ( $M['events'] as &$ev ) {
+		if ( $ev['event_id'] === $mut[2] ) {
+			$ev[ $mut[0] ] = $mut[1];
+		}
+	}
+	unset( $ev );
+	$cm = EAWI_Ledger::cross_check( EAWI_Ledger::summarize( json_encode( $M ), '2026-12-07' ), $b1207 );
+	check( ! $cm['ok'] && false !== strpos( $cm['error'], $mut[3] ), 'cross_check: イベントの' . $mut[3] . 'が食い違えば止める' );
+}
+
+// 18) 実際に公開された記事の形（reference/sample-report_20260808.html: 2週、CRLF、区切り "\r\n&nbsp;\r\n\r\n&nbsp;\r\n"、先頭に &nbsp; の行）
+$real = file_get_contents( "$root/reference/sample-report_20260808.html" );
+$rf   = EAWI_Splicer::find_blocks( $real );
+check( $rf['ok'] && array( 'ea-weekly-20260810', 'ea-weekly-20260803' ) === array_map( function ( $b ) { return $b['id']; }, $rf['blocks'] ), '公開済みの記事: 2週を読み取れる' );
+$rsep = EAWI_Splicer::learn_separator( $real );
+check( "\r\n&nbsp;\r\n\r\n&nbsp;\r\n" === $rsep, '公開済みの記事: 区切りをそのまま読み取る（CRLF・&nbsp; 2行）' );
+$rhead = substr( $real, 0, $rf['blocks'][0]['start'] );
+$b0824 = block_of( $root, '20260824' );
+$ri    = EAWI_Splicer::plan( $real, $b0824, '20260824', $rsep );
+check( $ri['ok'] && 'insert' === $ri['action'] && 0 === $ri['position'] && $rhead . $b0824 . $rsep . substr( $real, strlen( $rhead ) ) === $ri['new_content'], '公開済みの記事: 先頭の &nbsp; の行の下に「週＋区切り」を追加し、ほかは1バイトも変えない' );
+check( $ri['ok'] && $rsep === EAWI_Splicer::learn_separator( $ri['new_content'] ), '公開済みの記事: 追加の後も区切りは同じ形' );
+$b0810 = block_of( $root, '20260810' );
+$rr    = EAWI_Splicer::plan( $real, $b0810, '20260810', null );
+$old0810 = substr( $real, $rf['blocks'][0]['start'], $rf['blocks'][0]['end'] - $rf['blocks'][0]['start'] );
+check( $rr['ok'] && 'replace' === $rr['action'] && str_replace( $old0810, $b0810, $real ) === $rr['new_content'], '公開済みの記事: 古い形式の週を今の週報で差し替え（その週だけ）' );
+$rn = EAWI_Splicer::plan( $real, $old0810, '20260810', null );
+check( $rn['ok'] && 'noop' === $rn['action'], '公開済みの記事: 同じ内容なら変更なし' );
+
+// 19) 週の終わりの読み違えの残り・目印の無い同じ週のコピー・区切りの無い週
+$tail_bad = $parts[0] . $sep . str_replace( '作成日：', '<span class="x">作成日：</span></div>', $parts[1] );
+$tb       = EAWI_Splicer::plan( $tail_bad, $b1207, '20261207', $sep );
+check( ! $tb['ok'], '最後の週の後に余った </div> があれば止める' );
+$div_self = $parts[0] . $sep . str_replace( '作成日：', '<div/>作成日：</div>', $parts[1] );
+$ds       = EAWI_Splicer::plan( $div_self, $parts[1], '20261123', null );
+check( $ds['ok'] && 'replace' === $ds['action'] && $parts[0] . $sep . $parts[1] === $ds['new_content'], '<div/> はブラウザと同じく開きタグとして数え、週の全体を差し替える（残りが出ない）' );
+$copy_head = str_replace( 'data-ea-report-meta="ea-weekly-20261207"', '', $b1207 ) . $sep . $nov;
+$ch        = EAWI_Splicer::plan( $copy_head, $b1207, '20261207', $sep );
+check( ! $ch['ok'] && false !== strpos( $ch['error'], 'data-ea-target-start' ), '目印の無い同じ週のコピーが先頭にあれば、追加を止める' );
+$ng = EAWI_Splicer::plan( $parts[0] . "\n\n" . $parts[1], $b1207, '20261207', $sep );
+check( ! $ng['ok'] && false !== strpos( $ng['error'], 'ありません' ), '週と週の間に区切りが無ければ「ありません」と知らせて止める' );
 
 echo "pass=$pass fail=$fail\n";
 exit( $fail ? 1 : 0 );

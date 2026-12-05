@@ -163,8 +163,13 @@ class EAWI_Admin {
 			echo '</li>';
 			if ( isset( $res['revisions'] ) ) {
 				$rid = (int) $res['revisions']['pre_import_id'];
-				echo '<li>リビジョン: ' . (int) $res['revisions']['before'] . ' 件 → ' . (int) $res['revisions']['after'] . ' 件。取り込み前の内容はリビジョン（ID ' . $rid . '）に残っています';
-				echo ' <a href="' . esc_url( admin_url( 'revision.php?revision=' . $rid ) ) . '">リビジョンを見る</a></li>';
+				echo '<li>リビジョン: ' . (int) $res['revisions']['before'] . ' 件 → ' . (int) $res['revisions']['after'] . ' 件。';
+				if ( $rid ) {
+					echo '取り込み前の内容はリビジョン（ID ' . $rid . '）に残っています <a href="' . esc_url( admin_url( 'revision.php?revision=' . $rid ) ) . '">リビジョンを見る</a>';
+				} else {
+					echo '【要確認】取り込み前の内容のリビジョンが見つかりません（下の警告を確認してください）';
+				}
+				echo '</li>';
 			}
 			if ( isset( $res['cache'] ) ) {
 				echo '<li>キャッシュ: ' . ( $res['cache']['cleared'] ? 'WP Fastest Cache でこの記事のキャッシュを削除しました' : 'WP Fastest Cache が見つからないため削除していません' ) . '</li>';
@@ -188,8 +193,8 @@ class EAWI_Admin {
 		if ( $led ) {
 			self::row( '台帳の判定', $led['importable'] ? 'PUBLISH_READY（取り込めます）' : ( '' === $led['outcome'] ? '不明' : $led['outcome'] ) . '（取り込みません）' );
 			self::row( '生成日時', $led['generated_at'] );
-			$printed = isset( $led['html_star3'] ) && null !== $led['html_star3'];
-			$note    = $printed ? '（週報HTMLに印字された値と一致）' : ( isset( $led['html_star3'] ) ? '（週報HTMLに印字が見つからないため、照合していません）' : '' );
+			$printed = isset( $led['html_star3'] );
+			$note    = $printed ? '（週報HTMLに印字された値と一致）' : ( array_key_exists( 'html_star3', $led ) ? '（週報HTMLに印字が見つからないため、照合していません）' : '' );
 			self::row( '★★★の件数', $led['star3'] . $note );
 			self::row( '発表枠', $led['windows'] . $note );
 			self::row( '掲載イベント数', (string) $led['events'] );
@@ -200,7 +205,7 @@ class EAWI_Admin {
 		if ( isset( $p['target'] ) ) {
 			$t = $p['target'];
 			self::row( '取り込み先', sprintf( '%s（ID %d、slug %s、状態 %s）', $t['title'], $t['post_id'], $t['slug'], $t['status'] ) );
-			self::row( 'リビジョン', $t['revisions']['supported'] ? sprintf( '残ります（現在 %d 件）。更新の直前に、取り込み前の内容をリビジョンとして保存します', $t['revisions']['count'] ) : '残らない設定です（取り込みません）' );
+			self::row( 'リビジョン', $t['revisions']['supported'] ? sprintf( '残ります（現在 %d 件%s）。更新の直前に、取り込み前の内容をリビジョンとして保存します', $t['revisions']['count'], $t['revisions']['keep'] >= 0 ? sprintf( '、保存数の上限 %d 件', $t['revisions']['keep'] ) : '' ) : '取り込み前の内容を残せない設定です（取り込みません）' );
 		}
 		if ( isset( $p['create'] ) ) {
 			$c     = $p['create'];

@@ -67,7 +67,7 @@ class EAWI_Source {
 	}
 
 	/**
-	 * 週の台帳とHTMLを取得し、形・中身の確認（安全確認と、台帳とHTMLが同じ生成のものかの確認）までを行う。
+	 * 週の台帳とHTMLを取得し、形・中身の確認（安全確認と、台帳とHTMLの中身が食い違っていないかの確認）までを行う。
 	 *
 	 * @return array{ok:bool, error?:string, ledger?:array, block?:string, html_sha256?:string}
 	 */
@@ -96,7 +96,7 @@ class EAWI_Source {
 		if ( true !== $safe ) {
 			return array( 'ok' => false, 'error' => $safe, 'ledger' => $summary );
 		}
-		// 台帳とHTMLが同じ生成のものか（GitHubの配信は2つのファイルを別々に最大5分ほどキャッシュする）
+		// 台帳とHTMLの中身が食い違っていないか（GitHubの配信は2つのファイルを別々に最大5分ほどキャッシュする）
 		$cross = EAWI_Ledger::cross_check( $summary, $norm['block'] );
 		if ( ! $cross['ok'] ) {
 			return array( 'ok' => false, 'error' => $cross['error'], 'ledger' => $summary );

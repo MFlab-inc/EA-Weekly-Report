@@ -26,7 +26,7 @@ class EAWI_Ledger {
 	 * @param string $expected_ymd 選んだ週の月曜（YYYY-MM-DD）。
 	 * @return array{ok:bool, error?:string, outcome?:string, importable?:bool, generated_at?:string,
 	 *               target_week_start?:string, target_week_end?:string, events?:int, star3?:int,
-	 *               windows?:int, event_ids?:string[], holds?:array}
+	 *               windows?:int, event_ids?:string[], event_facts?:array, holds?:array}
 	 */
 	public static function summarize( $json, $expected_ymd ) {
 		$data = json_decode( $json, true );
@@ -47,16 +47,22 @@ class EAWI_Ledger {
 		$star3     = 0;
 		$windows   = array();
 		$event_ids = array();
+		$facts     = array();
 		foreach ( $in_week as $ev ) {
+			$time = ( isset( $ev['datetime_jst'] ) && is_string( $ev['datetime_jst'] ) && '' !== $ev['datetime_jst'] ) ? substr( $ev['datetime_jst'], 11, 5 ) : null;
 			if ( isset( $ev['event_id'] ) ) {
-				$event_ids[] = (string) $ev['event_id'];
+				$event_ids[]                         = (string) $ev['event_id'];
+				$facts[ (string) $ev['event_id'] ] = array(
+					'importance' => isset( $ev['importance'] ) ? (int) $ev['importance'] : null,
+					'time'       => $time,
+					'name'       => isset( $ev['name_ja'] ) ? (string) $ev['name_ja'] : '',
+				);
 			}
 			if ( ! isset( $ev['importance'] ) || 3 !== (int) $ev['importance'] ) {
 				continue;
 			}
 			$star3++;
-			$time = ( isset( $ev['datetime_jst'] ) && is_string( $ev['datetime_jst'] ) && '' !== $ev['datetime_jst'] ) ? substr( $ev['datetime_jst'], 11, 5 ) : 'null';
-			$windows[ (string) $ev['date_jst'] . '|' . $time ] = true;
+			$windows[ (string) $ev['date_jst'] . '|' . ( null === $time ? 'null' : $time ) ] = true;
 		}
 		sort( $event_ids );
 
@@ -71,6 +77,7 @@ class EAWI_Ledger {
 			'star3'             => $star3,
 			'windows'           => count( $windows ),
 			'event_ids'         => $event_ids,
+			'event_facts'       => $facts,
 			'holds'             => isset( $meta['holds'] ) && is_array( $meta['holds'] ) ? $meta['holds'] : array(),
 		);
 	}
@@ -107,10 +114,14 @@ class EAWI_Ledger {
 	}
 
 	/**
-	 * 週報HTMLが、この台帳から作られたものかを確かめる（GitHubの配信は台帳とHTMLを別々に
-	 * キャッシュするため、生成の直後は古い版と新しい版が混ざって届くことがある）。
+	 * 週報HTMLと台帳の中身が食い違っていないかを確かめる（GitHubの配信は台帳とHTMLを別々に
+	 * キャッシュするため、再生成の直後は古い版と新しい版が混ざって届くことがある）。
 	 * - HTMLに載っているイベントID（data-ea-event-id）の集合が、台帳の対象イベントと一致すること
+	 * - 各イベントの重要度（data-ea-event-importance）が台帳と一致し、そのイベントの表示の中に
+	 *   台帳の時刻（HH:MM）とイベント名が含まれること
 	 * - HTMLの「最重要（★★★）N件 ／ 発表枠 M」が、台帳から数えた値と一致すること
+	 * 生成日時そのものはHTMLに書かれていないため照合できない（イベントの表示に出ない項目だけを
+	 * 直した再生成は見分けられない）。
 	 *
 	 * @param array  $summary summarize() の戻り値。
 	 * @param string $block   週ブロックのHTML。
@@ -139,6 +150,38 @@ class EAWI_Ledger {
 				),
 			);
 		}
+		// イベントごとの照合（HTMLの中で、そのイベントIDから次のイベントIDまでをそのイベントの表示とみなす）
+		if ( false === preg_match_all( '/\sdata-ea-event-id="([^"]*)"/', $block, $pm, PREG_OFFSET_CAPTURE ) ) {
+			return array( 'ok' => false, 'error' => '週報HTMLのイベントIDを読み取れません' );
+		}
+		$facts = isset( $summary['event_facts'] ) && is_array( $summary['event_facts'] ) ? $summary['event_facts'] : array();
+		$count = count( $pm[1] );
+		for ( $i = 0; $i < $count; $i++ ) {
+			$id   = $pm[1][ $i ][0];
+			$from = $pm[1][ $i ][1];
+			$to   = $i + 1 < $count ? $pm[1][ $i + 1 ][1] : strlen( $block );
+			$seg  = substr( $block, $from, $to - $from );
+			if ( ! isset( $facts[ $id ] ) ) {
+				return array( 'ok' => false, 'error' => sprintf( '台帳にイベント %s の内容がありません', $id ) );
+			}
+			$f    = $facts[ $id ];
+			$imp  = preg_match( '/^[^>]*\sdata-ea-event-importance="(\d+)"/', $seg, $im ) ? (int) $im[1] : null;
+			$name = str_replace( array( '&', '<', '>' ), array( '&amp;', '&lt;', '&gt;' ), $f['name'] );
+			$diff = array();
+			if ( $imp !== $f['importance'] ) {
+				$diff[] = '重要度';
+			}
+			if ( null !== $f['time'] && false === strpos( $seg, $f['time'] ) ) {
+				$diff[] = '時刻';
+			}
+			if ( '' === $f['name'] || false === strpos( $seg, $name ) ) {
+				$diff[] = 'イベント名';
+			}
+			if ( $diff ) {
+				return array( 'ok' => false, 'error' => sprintf( '台帳と週報HTMLで、イベント %s の%sが一致しません%s', $id, implode( '・', $diff ), $retry ) );
+			}
+		}
+
 		$html_star3   = null;
 		$html_windows = null;
 		if ( preg_match( '/最重要（★★★）(\d+)件 ／ 発表枠 (\d+)/u', $block, $h ) ) {

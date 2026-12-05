@@ -15,6 +15,9 @@ class EAWI_Importer {
 	const MODE_TEST_EXISTING = 'test_existing'; // 指定した非公開・下書きの試験記事へ取り込む
 	const MODE_TEST_CREATE   = 'test_create';   // 試験用の月号（非公開、slug YYYYMM-eawi-test）を作る・使う
 
+	/** 試験モードで書き込んでよい記事の状態 */
+	const TEST_STATUSES = array( 'draft', 'private', 'pending' );
+
 	/**
 	 * 取り込みの準備。記事はまだ一切変えない。
 	 *
@@ -66,7 +69,7 @@ class EAWI_Importer {
 			$p = get_post( (int) $test_post_id );
 			if ( ! $p || EAWI_POST_TYPE !== $p->post_type ) {
 				$blocking[] = sprintf( '試験記事（ID %d）が見つからないか、投稿タイプが %s ではありません', (int) $test_post_id, EAWI_POST_TYPE );
-			} elseif ( ! in_array( $p->post_status, array( 'draft', 'private', 'pending' ), true ) ) {
+			} elseif ( ! in_array( $p->post_status, self::TEST_STATUSES, true ) ) {
 				$blocking[] = sprintf( '試験記事（ID %d）は「%s」です。試験では非公開・下書きの記事だけを使えます', (int) $p->ID, $p->post_status );
 			} else {
 				$target = $p;
@@ -77,7 +80,11 @@ class EAWI_Importer {
 			if ( ! $found['ok'] ) {
 				$blocking[] = $found['error'];
 			} elseif ( $found['post'] ) {
-				$target = $found['post'];
+				if ( self::MODE_TEST_CREATE === $mode && ! in_array( $found['post']->post_status, self::TEST_STATUSES, true ) ) {
+					$blocking[] = sprintf( '試験用の月号（ID %d、slug %s）が「%s」になっています。試験では非公開・下書きの記事だけを使えます', (int) $found['post']->ID, $slug, $found['post']->post_status );
+				} else {
+					$target = $found['post'];
+				}
 			} else {
 				$term = EAWI_Month::group_term();
 				if ( ! $term['ok'] ) {
@@ -95,8 +102,13 @@ class EAWI_Importer {
 					'prev_post_id' => $prev_post ? (int) $prev_post->ID : 0,
 					'term_id'      => EAWI_GROUP_TERM_ID,
 				);
-				if ( ! post_type_supports( EAWI_POST_TYPE, 'revisions' ) || ( $prev_post && ! wp_revisions_enabled( $prev_post ) ) ) {
+				if ( ! post_type_supports( EAWI_POST_TYPE, 'revisions' ) ) {
 					$r['warnings'][] = 'この投稿タイプではリビジョンが残らない設定です。月号は作れますが、次の週からの取り込みは止まります（取り込み前の内容に戻せなくなるため）';
+				} elseif ( $prev_post ) {
+					$prev_rev = self::revision_info( $prev_post );
+					if ( ! $prev_rev['supported'] ) {
+						$r['warnings'][] = 'リビジョンの設定（前月号で確認）では取り込み前の内容を残せないため、月号は作れますが、次の週からの取り込みは止まります';
+					}
 				}
 				if ( ! $prev_post ) {
 					$r['warnings'][] = sprintf( '前月号（slug %s）が見つからないため、見出し画像は設定せず、作成者は現在のユーザーにします', $prev_slug );
@@ -110,7 +122,7 @@ class EAWI_Importer {
 		if ( $target ) {
 			$rev_info = self::revision_info( $target );
 			if ( ! $rev_info['supported'] ) {
-				$blocking[] = 'この記事ではリビジョンが残らない設定のため、取り込みません（取り込み前の内容に戻せなくなるため）';
+				$blocking[] = $rev_info['problem'];
 			}
 			$tpl = self::template_problem( $target );
 			if ( null !== $tpl ) {
@@ -186,6 +198,9 @@ class EAWI_Importer {
 		if ( ! $post || md5( $post->post_content ) !== $prepared['target']['content_md5'] ) {
 			return array( 'ok' => false, 'error' => '確認画面を出した後に記事が更新されています。もう一度確認画面からやり直してください' );
 		}
+		if ( self::MODE_AUTO !== $prepared['mode'] && ( EAWI_POST_TYPE !== $post->post_type || ! in_array( $post->post_status, self::TEST_STATUSES, true ) ) ) {
+			return array( 'ok' => false, 'error' => sprintf( '試験記事（ID %d）が「%s」になっています。試験では非公開・下書きの記事だけを使えます', $post_id, $post->post_status ) );
+		}
 		$ymd  = str_replace( '-', '', $prepared['week'] );
 		$plan = EAWI_Splicer::plan( $post->post_content, $block, $ymd, $prepared['plan']['separator'] );
 		if ( ! $plan['ok'] || $plan['action'] !== $prepared['plan']['action'] || hash( 'sha256', $plan['new_content'] ) !== $prepared['plan']['new_sha256'] ) {
@@ -230,13 +245,19 @@ class EAWI_Importer {
 			return array( 'ok' => false, 'error' => $msg, 'post_id' => $post_id, 'cache' => $cache );
 		}
 
+		// 取り込み前の内容のリビジョンが、保存の後も残っていること（リビジョン数の上限で消されていないか）
+		$kept = get_post( $snap['revision_id'] );
+		$kept = ( $kept && 'revision' === $kept->post_type && (int) $kept->post_parent === $post_id && $kept->post_content === $original );
+		if ( ! $kept ) {
+			$warnings[] = sprintf( '【要確認】取り込み前の内容のリビジョン（ID %d）が、保存の後に見つかりません（リビジョン数の上限で削除された可能性）。取り込み前の内容はリビジョンから戻せません', $snap['revision_id'] );
+		}
 		return array(
-			'ok'              => true,
-			'action'          => $plan['action'],
-			'post_id'         => $post_id,
-			'revisions'       => array( 'before' => $before, 'after' => self::revision_count( $post_id ), 'pre_import_id' => $snap['revision_id'] ),
-			'warnings'        => array_merge( $warnings, $check['warnings'] ),
-			'cache'           => self::clear_cache( $post_id ),
+			'ok'        => true,
+			'action'    => $plan['action'],
+			'post_id'   => $post_id,
+			'revisions' => array( 'before' => $before, 'after' => self::revision_count( $post_id ), 'pre_import_id' => $kept ? $snap['revision_id'] : 0 ),
+			'warnings'  => array_merge( $warnings, $check['warnings'] ),
+			'cache'     => self::clear_cache( $post_id ),
 		);
 	}
 
@@ -339,8 +360,9 @@ class EAWI_Importer {
 	 * @return array{ok:bool, revision_id?:int, error?:string}
 	 */
 	private static function snapshot_revision( WP_Post $post ) {
-		if ( ! post_type_supports( $post->post_type, 'revisions' ) || ! wp_revisions_enabled( $post ) ) {
-			return array( 'ok' => false, 'error' => 'この記事ではリビジョンが残らない設定のため、取り込みません（記事は変えていません）' );
+		$info = self::revision_info( $post );
+		if ( ! $info['supported'] ) {
+			return array( 'ok' => false, 'error' => $info['problem'] . '（記事は変えていません）' );
 		}
 		$latest = self::latest_revision( $post->ID );
 		if ( ! $latest || $latest->post_content !== $post->post_content ) {
@@ -408,10 +430,31 @@ class EAWI_Importer {
 		return count( wp_get_post_revisions( $post_id, array( 'fields' => 'ids' ) ) );
 	}
 
+	/**
+	 * リビジョンが取り込み前の内容を残せる設定かを調べる。
+	 * WordPress は保存のたびに新しいリビジョンを作り、保存数の上限（wp_revisions_to_keep）を超えた古いものを
+	 * 消す（自動保存も数に入るが、消されない）。取り込み前のリビジョンと取り込み後のリビジョンの2件が
+	 * 残るには、上限が「2＋自動保存の数」以上（または無制限）である必要がある。
+	 *
+	 * @return array{supported:bool, count:int, keep:int, problem?:string}
+	 */
 	private static function revision_info( WP_Post $post ) {
-		return array(
-			'supported' => post_type_supports( $post->post_type, 'revisions' ) && wp_revisions_enabled( $post ),
-			'count'     => self::revision_count( $post->ID ),
-		);
+		$count = self::revision_count( $post->ID );
+		if ( ! post_type_supports( $post->post_type, 'revisions' ) || ! wp_revisions_enabled( $post ) ) {
+			return array( 'supported' => false, 'count' => $count, 'keep' => 0, 'problem' => 'この記事ではリビジョンが残らない設定のため、取り込みません（取り込み前の内容に戻せなくなるため）' );
+		}
+		$keep = (int) wp_revisions_to_keep( $post );
+		if ( $keep >= 0 ) {
+			$autosaves = 0;
+			foreach ( wp_get_post_revisions( $post->ID ) as $rev ) {
+				if ( wp_is_post_autosave( $rev ) ) {
+					$autosaves++;
+				}
+			}
+			if ( $keep < 2 + $autosaves ) {
+				return array( 'supported' => false, 'count' => $count, 'keep' => $keep, 'problem' => sprintf( 'リビジョンの保存数の上限（%d件）が小さいため、取り込み前の内容のリビジョンが保存の時に消えてしまいます（自動保存 %d 件を含めて %d 件以上が必要）。取り込みません', $keep, $autosaves, 2 + $autosaves ) );
+			}
+		}
+		return array( 'supported' => true, 'count' => $count, 'keep' => $keep );
 	}
 }
