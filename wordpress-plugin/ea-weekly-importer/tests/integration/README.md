@@ -15,4 +15,4 @@
 6. `php -S 127.0.0.1:8080 -t <WordPress> <WordPress>/router.php` を起動し、`/report/202611/` を2回開いてキャッシュを作る
 7. `wp eval-file integration-test.php --user=admin` → 最後に `ALL PASSED (件数)` と出れば成功
 
-2026-12-05 の実行結果: WordPress 7.1.5・PHP 8.3・WP Fastest Cache 1.5.5 で ALL PASSED (58)。
+2026-12-05 の実行結果（1.0.1）: WordPress 7.1.5・PHP 8.3・WP Fastest Cache 1.5.5 で ALL PASSED (60)。プラグインのPHPの警告・注意は0件。
