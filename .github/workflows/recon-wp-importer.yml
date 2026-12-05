@@ -1,55 +1,77 @@
-# 一時調査ワークフロー（2026-12-05作成、しょうさん依頼: WordPress取り込みプラグインの事前確認）。
-# (1) WP Fastest Cache（wordpress.org配布の実物）のキャッシュ削除関数の定義を確認する
-# (2) trader-fx.netの公開情報（REST APIの公開GET・公開ページ）から月号本文の形を確認する（読み取りのみ）
-# 書き込みは一切しない。作業用ブランチへのpushでのみ動く（確認後に削除する）。
+# 一時の結合テスト（2026-12-05作成、しょうさん依頼: WordPress取り込みプラグインの動作確認）。
+# 実際のWordPress（最新版・日本語）＋実際のWP Fastest Cache（wordpress.org配布）＋MySQLで、
+# 本番サイトの投稿タイプ・タクソノミーを模した環境にプラグインを入れ、raw.githubusercontent.comの
+# 実ファイルを取り込んで確かめる。本番サイトには一切アクセスしない。作業用ブランチへのpushでのみ動く（後で削除）。
 name: recon-wp-importer
 on:
   push:
     branches: [claude/ea-weekly-report-automation-lw6cio-wp-importer]
-    paths: ['.github/workflows/recon-wp-importer.yml']
+    paths: ['.github/workflows/recon-wp-importer.yml', 'wordpress-plugin/**']
 jobs:
-  recon:
+  wp-integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wp
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
     env:
-      UA: "MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)"
+      WP: /tmp/wp
     steps:
-      - name: WP Fastest Cache（実物）のキャッシュ削除関数
+      - uses: actions/checkout@v7
+      - name: wp-cli
         run: |
-          curl -sSL --max-time 60 -A "$UA" -o /tmp/wpfc.zip https://downloads.wordpress.org/plugin/wp-fastest-cache.zip -w "wpfc zip HTTP %{http_code} %{size_download}B\n"
-          mkdir -p /tmp/wpfc && cd /tmp/wpfc && unzip -q /tmp/wpfc.zip
-          grep -m3 -n -E '^\s*(Version|Stable tag):' wp-fastest-cache/wpFastestCache.php wp-fastest-cache/readme.txt || true
-          echo "=== public functions named wpfc_* ==="
-          grep -rn -E 'function\s+wpfc_[a-z_]+\s*\(' wp-fastest-cache --include=*.php | head -20
-          echo "=== wpfc_clear_post_cache_by_id definition ==="
-          grep -rn -A25 'function wpfc_clear_post_cache_by_id' wp-fastest-cache --include=*.php | head -40
-          echo "=== singleDeleteCache signature ==="
-          grep -rn -E 'function\s+singleDeleteCache' -A30 wp-fastest-cache/wpFastestCache.php | head -45
-      - name: WordPress 最新版
-        run: curl -sSL --max-time 20 -A "$UA" https://api.wordpress.org/core/version-check/1.7/ | python3 -c "import sys,json; d=json.load(sys.stdin); print('latest WP', d['offers'][0]['version'], 'php min', d['offers'][0].get('php_version'))"
-      - name: trader-fx.net 月号（公開情報のみ・読み取り）
+          mkdir -p "$HOME/bin"
+          curl -sSLo "$HOME/bin/wp" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          chmod +x "$HOME/bin/wp"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          php -v | head -1
+      - name: 週報の実ファイル（raw.githubusercontent.com）
         run: |
-          for id in 14095 14326; do
-            echo "=== REST report/$id ==="
-            curl -sS --max-time 25 -A "$UA" -o /tmp/r$id.json -w "HTTP %{http_code} %{size_download}B\n" "https://trader-fx.net/wp-json/wp/v2/report/$id" || echo "curl終了コード $?"
-            python3 - "$id" <<'PY'
-          import json, re, sys
-          i = sys.argv[1]
-          try:
-              d = json.load(open(f'/tmp/r{i}.json', encoding='utf-8'))
-          except Exception as e:
-              print('JSONでない応答:', open(f'/tmp/r{i}.json', 'rb').read()[:300]); sys.exit(0)
-          if not isinstance(d, dict) or 'content' not in d:
-              print('想定外の応答:', str(d)[:300]); sys.exit(0)
-          print('slug', d.get('slug'), 'status', d.get('status'), 'type', d.get('type'), 'author', d.get('author'), 'featured_media', d.get('featured_media'), 'group', d.get('group'), 'link', d.get('link'))
-          print('title', d['title']['rendered'])
-          c = d['content']['rendered']
-          ids = re.findall(r'data-ea-report-meta="(ea-weekly-\d{8})"', c)
-          print('content.rendered bytes', len(c), 'weeks(順)', ids)
-          # 週の境目に何があるか（各週ブロックの直前200文字）
-          for m in re.finditer(r'<div[^>]*data-ea-report-meta="(ea-weekly-\d{8})"', c):
-              print('  before', m.group(1), repr(c[max(0, m.start()-160):m.start()]))
-          print('  head', repr(c[:160]))
-          print('  tail', repr(c[-160:]))
-          PY
+          mkdir -p /tmp/eawi-fixtures
+          for w in 20261102 20261109 20261116 20261123 20261130 20261207; do
+            curl -sSf -o /tmp/eawi-fixtures/ea-weekly-$w.html "https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/output/ea-weekly-$w.html"
           done
+          curl -sSf -o /tmp/eawi-fixtures/ledger-2026-11-23.json "https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/data/ledger/2026-11-23.json"
+          ls -la /tmp/eawi-fixtures
+      - name: WordPress
+        run: |
+          mkdir -p $WP && cd $WP
+          wp core download --version=latest --locale=ja --quiet
+          wp config create --dbname=wp --dbuser=root --dbpass=root --dbhost=127.0.0.1:3306 --skip-check --quiet
+          wp core install --url=http://127.0.0.1:8080 --title=EAWI-test --admin_user=admin --admin_password="$(openssl rand -hex 16)" --admin_email=admin@example.invalid --skip-email --quiet
+          wp rewrite structure '/%postname%/' --quiet
+          echo "WordPress $(wp core version)"
+          mkdir -p wp-content/mu-plugins
+          cp "$GITHUB_WORKSPACE/wordpress-plugin/ea-weekly-importer/tests/integration/mu-test-env.php" wp-content/mu-plugins/
+          cp "$GITHUB_WORKSPACE/wordpress-plugin/ea-weekly-importer/tests/integration/router.php" ./router.php
+          wp eval-file "$GITHUB_WORKSPACE/wordpress-plugin/ea-weekly-importer/tests/integration/setup.php"
+      - name: WP Fastest Cache（実物）とEA週報取り込みプラグイン
+        run: |
+          cd $WP
+          wp plugin install wp-fastest-cache --activate --quiet
+          echo "WP Fastest Cache $(wp plugin get wp-fastest-cache --field=version)"
+          wp option update WpFastestCache '{"wpFastestCacheStatus":"on"}' --quiet
+          mkdir -p wp-content/plugins/ea-weekly-importer
+          rsync -a --exclude tests "$GITHUB_WORKSPACE/wordpress-plugin/ea-weekly-importer/" wp-content/plugins/ea-weekly-importer/
+          wp plugin activate ea-weekly-importer
+          wp rewrite flush --quiet
+      - name: 11月号の公開ページを閲覧してキャッシュを作る
+        run: |
+          cd $WP
+          nohup php -S 127.0.0.1:8080 -t $WP $WP/router.php > /tmp/php-server.log 2>&1 &
+          sleep 2
+          for i in 1 2; do curl -s -o /tmp/page.html -w "GET /report/202611/ -> %{http_code} %{size_download}B\n" http://127.0.0.1:8080/report/202611/; sleep 1; done
+          grep -o 'data-ea-report-meta="ea-weekly-[0-9]*"' /tmp/page.html | tr '\n' ' '; echo
+          ls -la wp-content/cache/all/report/202611/ 2>&1 || true
+          tail -5 /tmp/php-server.log || true
+      - name: 結合テスト
+        run: |
+          cd $WP
+          wp eval-file "$GITHUB_WORKSPACE/wordpress-plugin/ea-weekly-importer/tests/integration/integration-test.php" --user=admin
