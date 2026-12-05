@@ -1,0 +1,55 @@
+# 一時調査ワークフロー（2026-12-05作成、しょうさん依頼: WordPress取り込みプラグインの事前確認）。
+# (1) WP Fastest Cache（wordpress.org配布の実物）のキャッシュ削除関数の定義を確認する
+# (2) trader-fx.netの公開情報（REST APIの公開GET・公開ページ）から月号本文の形を確認する（読み取りのみ）
+# 書き込みは一切しない。作業用ブランチへのpushでのみ動く（確認後に削除する）。
+name: recon-wp-importer
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio-wp-importer]
+    paths: ['.github/workflows/recon-wp-importer.yml']
+jobs:
+  recon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      UA: "MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)"
+    steps:
+      - name: WP Fastest Cache（実物）のキャッシュ削除関数
+        run: |
+          curl -sSL --max-time 60 -A "$UA" -o /tmp/wpfc.zip https://downloads.wordpress.org/plugin/wp-fastest-cache.zip -w "wpfc zip HTTP %{http_code} %{size_download}B\n"
+          mkdir -p /tmp/wpfc && cd /tmp/wpfc && unzip -q /tmp/wpfc.zip
+          grep -m3 -n -E '^\s*(Version|Stable tag):' wp-fastest-cache/wpFastestCache.php wp-fastest-cache/readme.txt || true
+          echo "=== public functions named wpfc_* ==="
+          grep -rn -E 'function\s+wpfc_[a-z_]+\s*\(' wp-fastest-cache --include=*.php | head -20
+          echo "=== wpfc_clear_post_cache_by_id definition ==="
+          grep -rn -A25 'function wpfc_clear_post_cache_by_id' wp-fastest-cache --include=*.php | head -40
+          echo "=== singleDeleteCache signature ==="
+          grep -rn -E 'function\s+singleDeleteCache' -A30 wp-fastest-cache/wpFastestCache.php | head -45
+      - name: WordPress 最新版
+        run: curl -sSL --max-time 20 -A "$UA" https://api.wordpress.org/core/version-check/1.7/ | python3 -c "import sys,json; d=json.load(sys.stdin); print('latest WP', d['offers'][0]['version'], 'php min', d['offers'][0].get('php_version'))"
+      - name: trader-fx.net 月号（公開情報のみ・読み取り）
+        run: |
+          for id in 14095 14326; do
+            echo "=== REST report/$id ==="
+            curl -sS --max-time 25 -A "$UA" -o /tmp/r$id.json -w "HTTP %{http_code} %{size_download}B\n" "https://trader-fx.net/wp-json/wp/v2/report/$id" || echo "curl終了コード $?"
+            python3 - "$id" <<'PY'
+          import json, re, sys
+          i = sys.argv[1]
+          try:
+              d = json.load(open(f'/tmp/r{i}.json', encoding='utf-8'))
+          except Exception as e:
+              print('JSONでない応答:', open(f'/tmp/r{i}.json', 'rb').read()[:300]); sys.exit(0)
+          if not isinstance(d, dict) or 'content' not in d:
+              print('想定外の応答:', str(d)[:300]); sys.exit(0)
+          print('slug', d.get('slug'), 'status', d.get('status'), 'type', d.get('type'), 'author', d.get('author'), 'featured_media', d.get('featured_media'), 'group', d.get('group'), 'link', d.get('link'))
+          print('title', d['title']['rendered'])
+          c = d['content']['rendered']
+          ids = re.findall(r'data-ea-report-meta="(ea-weekly-\d{8})"', c)
+          print('content.rendered bytes', len(c), 'weeks(順)', ids)
+          # 週の境目に何があるか（各週ブロックの直前200文字）
+          for m in re.finditer(r'<div[^>]*data-ea-report-meta="(ea-weekly-\d{8})"', c):
+              print('  before', m.group(1), repr(c[max(0, m.start()-160):m.start()]))
+          print('  head', repr(c[:160]))
+          print('  tail', repr(c[-160:]))
+          PY
+          done
