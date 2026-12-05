@@ -1,0 +1,81 @@
+# 一時調査ワークフロー（2026-12-05作成、しょうさん依頼: 12/7週の生成失敗[Issue #69]の原因調査）。
+# 失敗した3ソース（au_rba_calendar・ca_boc_speeches・snb_speeches）を本番と同じ取得経路で再実行し、
+# 生の応答（ステータス・主要ヘッダー・本文）をartifactへ保存する。あわせて公式時刻の照合用ページも保存する。
+# data/・config/・output/への書き込みは一切しない。作業用ブランチへのpushでのみ動く（確認後に削除する）。
+name: recon-cb-speeches
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio]
+    paths: ['.github/workflows/recon-cb-speeches.yml']
+jobs:
+  recon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '20' }
+      - run: npm ci
+      - name: 本番と同じ経路（checkWeeklyScrapeSource）で3ソースを再実行
+        run: |
+          cat > /tmp/rerun.mjs <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { checkWeeklyScrapeSource, USER_AGENT } from './scripts/checkers/harness.mjs';
+          import { createRequire } from 'node:module';
+          const require = createRequire(import.meta.url);
+          const { createRobotsChecker } = require('./scripts/lib/robots.js');
+          const { getTargetWeek } = require('./scripts/lib/dates.js');
+          const cfg = JSON.parse(readFileSync('config/official-sources.json', 'utf8'));
+          const eventNames = JSON.parse(readFileSync('config/event-names.json', 'utf8')).entries;
+          const importanceRules = JSON.parse(readFileSync('config/importance-rules.json', 'utf8'));
+          const targetWeek = getTargetWeek();
+          console.log('targetWeek', targetWeek.targetWeekStart, targetWeek.targetWeekEnd);
+          const robotsChecker = createRobotsChecker({ userAgent: USER_AGENT });
+          for (const id of ['au_rba_calendar', 'ca_boc_speeches', 'snb_speeches', 'au_rba_speeches', 'snb_policy_rate']) {
+            const src = cfg.sources.find((s) => s.id === id);
+            const r = await checkWeeklyScrapeSource(src, targetWeek, { fetchImpl: fetch, robotsChecker, eventNames, importanceRules });
+            const { matchedRows, rows, ...rest } = r;
+            console.log(`### ${id}:`, JSON.stringify({ ok: r.ok, reason: r.reason, fetched: r.fetched, foundKinds: r.foundKinds, rowCount: (r.rows || r.matchedRows || []).length }));
+          }
+          JS
+          node /tmp/rerun.mjs
+      - name: 生の応答を保存（本番と同じくNode標準fetch・独自ヘッダー無し）
+        run: |
+          mkdir -p /tmp/raw
+          cat > /tmp/raw.mjs <<'JS'
+          import { writeFileSync } from 'node:fs';
+          const URLS = {
+            rba_coming_up: 'https://www.rba.gov.au/coming-up/index.html',
+            rba_speeches_rss: 'https://www.rba.gov.au/rss/rss-cb-speeches.xml',
+            boc_speeches_feed: 'https://www.bankofcanada.ca/content_type/speeches/feed/',
+            boc_robots: 'https://www.bankofcanada.ca/robots.txt',
+            boc_home: 'https://www.bankofcanada.ca/',
+            boc_press_feed: 'https://www.bankofcanada.ca/content_type/press-releases/feed/',
+            boc_upcoming: 'https://www.bankofcanada.ca/press/upcoming-events/',
+            snb_speeches_rss: 'https://www.snb.ch/public/rss/en/speeches',
+            snb_event_schedule: 'https://www.snb.ch/en/services-events/digital-services/event-schedule',
+          };
+          for (const [k, u] of Object.entries(URLS)) {
+            try {
+              const res = await fetch(u, { redirect: 'follow' });
+              const body = await res.text();
+              const h = {};
+              for (const name of ['content-type', 'server', 'cf-ray', 'cf-mitigated', 'x-cache', 'via', 'x-akamai-transformed', 'retry-after', 'set-cookie', 'last-modified', 'date']) {
+                const v = res.headers.get(name); if (v) h[name] = name === 'set-cookie' ? v.slice(0, 80) : v;
+              }
+              writeFileSync(`/tmp/raw/${k}.body`, body);
+              writeFileSync(`/tmp/raw/${k}.meta.json`, JSON.stringify({ url: u, finalUrl: res.url, status: res.status, headers: h, bytes: body.length }, null, 2));
+              console.log(k, res.status, body.length, JSON.stringify(h));
+            } catch (e) {
+              writeFileSync(`/tmp/raw/${k}.meta.json`, JSON.stringify({ url: u, error: String(e?.message || e), cause: String(e?.cause || '') }, null, 2));
+              console.log(k, 'ERROR', String(e?.message || e), String(e?.cause || ''));
+            }
+          }
+          JS
+          node /tmp/raw.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: recon-cb-speeches
+          path: /tmp/raw/
+          retention-days: 7
