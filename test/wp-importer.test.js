@@ -69,3 +69,10 @@ test('wp-importer: 全週で、週報HTMLが安全確認と台帳との照合を
   assert.match(r.stdout, /checked=(\d+) failed=0/);
   assert.ok(Number(r.stdout.match(/checked=(\d+)/)[1]) >= 10);
 });
+
+test('wp-importer: 管理画面の確認画面・結果画面を、どの分岐でもPHPの警告なしで描画する', { skip: !hasPhp && 'php が無い' }, () => {
+  const r = spawnSync('php', [join(PLUGIN, 'tests', 'check-admin-render.php'), PLUGIN], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /rendered=(\d+) with_warnings=0/);
+  assert.ok(Number(r.stdout.match(/rendered=(\d+)/)[1]) >= 15);
+});

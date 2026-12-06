@@ -220,14 +220,15 @@ class EAWI_Admin {
 		}
 		if ( isset( $p['plan'] ) ) {
 			$pl      = $p['plan'];
+			$pos     = isset( $pl['position'] ) ? (int) $pl['position'] : 0; // 月号を作る計画（create）には位置が無い
 			$actions = array(
-				'replace' => sprintf( '同じ週（%d 番目）だけを差し替えます。ほかの週には触れません', $pl['position'] + 1 ),
-				'insert'  => 0 === $pl['position'] ? '先頭に追加します（区切りを含む）' : sprintf( '%d 番目に追加します（新しい週が上の並びを保つ位置）', $pl['position'] + 1 ),
+				'replace' => sprintf( '同じ週（%d 番目）だけを差し替えます。ほかの週には触れません', $pos + 1 ),
+				'insert'  => 0 === $pos ? '先頭に追加します（区切りを含む）' : sprintf( '%d 番目に追加します（新しい週が上の並びを保つ位置）', $pos + 1 ),
 				'noop'    => '同じ内容の週がすでにあるため、変更しません',
 				'init'    => '本文が空のため、この週だけにします',
 				'create'  => '新しい月号の本文をこの週にします',
 			);
-			self::row( '処理', $actions[ $pl['action'] ] );
+			self::row( '処理', isset( $actions[ $pl['action'] ] ) ? $actions[ $pl['action'] ] : (string) $pl['action'] );
 			if ( isset( $pl['weeks_before'] ) ) {
 				self::row( '週の並び（前）', implode( ' / ', array_map( array( __CLASS__, 'short' ), $pl['weeks_before'] ) ) );
 			}
