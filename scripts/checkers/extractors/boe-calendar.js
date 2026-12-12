@@ -255,6 +255,43 @@ const HEADING_EXACT_RE = new RegExp(`^${WEEKDAY_RE} (\\d{1,2}) (${MONTH_RE})$`);
 const SPEAKER_LINE_RE = /^((?:[A-Z][a-zA-Z'’]*\.?\s+){1,2}[A-Z][a-zA-Z'’]*)\s*:\s*(.+)$/;
 const BLOCK_RE = /<(h3|p)[^>]*>([\s\S]*?)<\/\1>/g;
 
+// 2026-12-13追加（しょうさん指示、12/14週で発覚）: 話者行が0件でも、ページの作りは通常どおりで、
+// 予定の各行が「No events listed.」か公表物の告知だけで説明がつく週がある（実例2026-12-13取得:
+// 政策金利発表前の発言自粛期間と年末で、14〜18日は「Monetary Policy Summary and minutes … (12pm).」
+// だけ、21〜25日は「No events listed.」だけ）。この場合は構造変化ではないため ok:true＋情報WARNにする。
+// 公表物かどうかは、推測で一覧を作らず、同じページの「Upcoming key publications」欄の見出し（h3）に
+// 載っている公表物の名前で始まる行だけを認める。どちらでも説明がつかない行が1つでもあれば、
+// 従来どおり構造変化の疑い（ok:false）のまま
+const NO_EVENTS_RE = /^No events listed\.?$/i;
+const KEY_PUBLICATIONS_MARKER = '<h2>Upcoming key publications</h2>';
+
+// 「Upcoming key publications」欄（次の<h2>まで）の見出し（公表物の名前）を返す
+function keyPublicationTitles(html) {
+  const i = html.indexOf(KEY_PUBLICATIONS_MARKER);
+  if (i === -1) return [];
+  const rest = html.slice(i + KEY_PUBLICATIONS_MARKER.length);
+  const next = rest.search(/<h2[\s>]/);
+  const sec = next === -1 ? rest : rest.slice(0, next);
+  return [...sec.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map((x) => cleanText(x[1])).filter((t) => t.length >= 8);
+}
+
+// 話者行が0件のとき、予定欄の各行（日付見出し以外）が「No events listed.」か公表物の告知だけかを調べる
+function explainNoSpeakers(contentLines, publicationTitles) {
+  if (contentLines.length === 0) return { ok: false };
+  let noEvents = 0;
+  const publications = [];
+  for (const line of contentLines) {
+    if (NO_EVENTS_RE.test(line)) {
+      noEvents += 1;
+      continue;
+    }
+    const title = publicationTitles.find((t) => line.toLowerCase().startsWith(t.toLowerCase()));
+    if (!title) return { ok: false };
+    publications.push(title);
+  }
+  return { ok: true, noEvents, publications: [...new Set(publications)] };
+}
+
 // html: events/upcoming-eventsの生HTML全体。ctx: { targetWeek } （harness.mjsのparseCtx）
 // 戻り値: { ok: true, items: [{ date, localTime, speakerLastName, title }], warnings: string[] }
 // または { ok: false, reason }（warningsは表示ウィンドウより前の見出しを読み飛ばした際の
@@ -299,6 +336,7 @@ function extractBoeCalendar(html, ctx) {
 
   const items = [];
   const warnings = [];
+  const contentLines = []; // 日付見出し以外の行（話者0件のときの説明に使う）
   let currentDate = null;
   let blockCount = 0;
   let headingCount = 0;
@@ -331,6 +369,7 @@ function extractBoeCalendar(html, ctx) {
       };
     }
 
+    contentLines.push(text);
     // このプロジェクトが追跡する日付見出しの体裁と紛らわしい行（曜日+日+月で始まるが後続に
     // 別の文が続く、等）ではない通常の内容行。<br /><br />区切りで複数人の予定が同居する
     // ケース（実測例: Catherine L Mann / Alan Taylor）に対応するため分割してから処理する
@@ -385,6 +424,19 @@ function extractBoeCalendar(html, ctx) {
     }
   }
 
+  if (items.length === 0) {
+    // 話者行が0件でも、予定欄の各行が「No events listed.」か公表物の告知だけで説明がつき、
+    // 日付見出しか「No events listed.」が1つ以上ある（＝ページの作りが通常どおり）なら、講演予定が
+    // 無い期間として ok:true＋情報WARNにする（上の NO_EVENTS_RE のコメント参照）
+    const ex = explainNoSpeakers(contentLines, keyPublicationTitles(html));
+    if (ex.ok && (headingCount > 0 || ex.noEvents > 0)) {
+      const parts = [];
+      if (ex.noEvents > 0) parts.push(`「No events listed.」${ex.noEvents}件`);
+      if (ex.publications.length > 0) parts.push(`公表物の告知（${ex.publications.join('、')}）`);
+      warnings.push(`話者行は0件でした。ページの作りは通常どおりで、予定の各行が${parts.join('と')}だけのため、講演予定が無い期間と判断しました（構造変化の疑いではありません）`);
+      return { ok: true, items, warnings };
+    }
+  }
   if (headingCount === 0) {
     return { ok: false, reason: '曜日見出し（{曜日} {日} {月}）が1件も見つからない。サイト構造変化の疑い' };
   }
