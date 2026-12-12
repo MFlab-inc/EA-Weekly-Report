@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: '20' }
       - run: npm ci
+      - name: Install Playwright Chromium（gate のモバイル多幅レイアウト検証に使用。weekly.yml と同じ）
+        run: npx playwright install --with-deps chromium
       - name: dry-run（生成日 2026-12-12 として、対象週 2026-12-14）
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
