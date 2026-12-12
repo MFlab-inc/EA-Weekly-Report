@@ -32,6 +32,17 @@ test('findEventName: GB/employment_situationは類似タイトルの別リリー
   assert.equal(findEventName(eventNames, 'GB', 'employment_situation', 'Earnings and employment from Pay As You Earn Real Time Information, UK: August 2026'), null);
 });
 
+// 2026-12-13追加（しょうさん指摘、12/14週で英雇用統計が2件になった事例の回帰テスト）: 照合は部分一致（includes）。
+// 旧matchの『uk labour market』は、統計の品質評価の報告書の題名にも一致していた。matchを『uk labour market:』へ変更
+test('findEventName: GB/employment_situationは本物の題名「UK Labour Market: {月} {年}」だけに一致し、品質評価の報告書には一致しない（12/14週の重複の回帰テスト）', () => {
+  for (const title of ['UK Labour Market: September 2026', 'UK Labour Market: October 2026', 'UK Labour Market: November 2026', 'UK Labour Market: December 2026']) {
+    const entry = findEventName(eventNames, 'GB', 'employment_situation', title);
+    assert.ok(entry, `${title} は雇用統計として解決できるはず`);
+    assert.equal(entry.display_name, '雇用統計');
+  }
+  assert.equal(findEventName(eventNames, 'GB', 'employment_situation', 'UK labour market statistics quarterly quality assessment: December 2026'), null);
+});
+
 test('findEventName: GB/retail_salesはONS実タイトル「Retail Sales, Great Britain: {月} {年}」で解決する（8/17週の欠損事例の回帰テスト）', () => {
   const entry = findEventName(eventNames, 'GB', 'retail_sales', 'Retail Sales, Great Britain: July 2026');
   assert.ok(entry, 'ONS実タイトルで解決できるはず');
