@@ -1650,3 +1650,26 @@ test('runChecks: 見直し期限（review_after）以降も403が続けば【要
   assert.ok(after.extractorWarnings.some((w) => /【要判断】既知のアクセス拒否の見直し期限超過: ca_boc_speeches は2026-12-05から403が続いており、見直し期限（2027-01-02）を過ぎた/.test(w)), JSON.stringify(after.extractorWarnings));
   assert.equal(after.outcome.status, 'WARN', '強いWARNであって、配信は止めない');
 });
+
+// 2026-12-13追加（しょうさん指示）: gb_boe_calendar の講演0件の週（2026-12-13取得の実ページ）は、harness の実データ
+// 経路でも失敗扱いにならず（同時失敗の数に入らない）、情報WARNとして extractorWarnings に載ることを確かめる
+test('checkWeeklyScrapeSource: gb_boe_calendar の講演0件の週（No events listed. と公表物だけ）は失敗にせず情報WARN（2026-12-13取得の実ページ）', async () => {
+  const { checkWeeklyScrapeSource } = await loadHarness();
+  const realSources = JSON.parse(readFileSync(join(__dirname, '..', 'config', 'official-sources.json'), 'utf8')).sources;
+  const source = realSources.find((s) => s.id === 'gb_boe_calendar');
+  assert.ok(source, 'gb_boe_calendar が config に無い');
+  const html = readFileSync(join(__dirname, 'fixtures', 'official-sources', 'gb_boe_calendar', 'upcoming-events-20261213-no-speakers.html'), 'utf8');
+  const targetWeek = {
+    collectionDate: '2026-12-19', targetWeekStart: '2026-12-21', targetWeekEnd: '2026-12-25',
+    dates: [
+      { date: '2026-12-21', md: '12/21', weekday: '月' }, { date: '2026-12-22', md: '12/22', weekday: '火' },
+      { date: '2026-12-23', md: '12/23', weekday: '水' }, { date: '2026-12-24', md: '12/24', weekday: '木' },
+      { date: '2026-12-25', md: '12/25', weekday: '金' },
+    ],
+  };
+  const fetchImpl = async () => ({ ok: true, status: 200, text: async () => html });
+  const result = await checkWeeklyScrapeSource({ ...source, access: { ...source.access, robots_check: false } }, targetWeek, { fetchImpl, eventNames: REAL_EVENT_NAMES });
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.thisWeek, []);
+  assert.ok(result.extractorWarnings.some((w) => w.startsWith('gb_boe_calendar') && /講演予定が無い期間/.test(w)), JSON.stringify(result.extractorWarnings));
+});
