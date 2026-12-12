@@ -336,7 +336,7 @@ function extractBoeCalendar(html, ctx) {
 
   const items = [];
   const warnings = [];
-  const contentLines = []; // 日付見出し以外の行（話者0件のときの説明に使う）
+  const contentLines = []; // 日付見出し以外の行を <br /><br /> 区切り（chunk）ごとに（話者0件のときの説明に使う）
   let currentDate = null;
   let blockCount = 0;
   let headingCount = 0;
@@ -369,12 +369,18 @@ function extractBoeCalendar(html, ctx) {
       };
     }
 
-    contentLines.push(text);
     // このプロジェクトが追跡する日付見出しの体裁と紛らわしい行（曜日+日+月で始まるが後続に
     // 別の文が続く、等）ではない通常の内容行。<br /><br />区切りで複数人の予定が同居する
     // ケース（実測例: Catherine L Mann / Alan Taylor）に対応するため分割してから処理する
-    if (!currentDate) continue; // 最初の見出しより前の内容（実測上は無い想定）は対象外
     const chunks = m[2].split(/<br\s*\/?>\s*<br\s*\/?>/i);
+    // 話者0件のときの説明（explainNoSpeakers）には、話者を読むのと同じ単位（chunk）ごとの文字列を入れる
+    // （2026-12-13修正、しょうさん指摘: 段落全体を入れると「公表物の告知<br /><br />読めない形式の講演」
+    // という段落が、先頭の公表物の名前だけで説明がつくと判断され、講演の見落としを見逃していた）
+    for (const chunkHtml of chunks) {
+      const chunkText = cleanText(chunkHtml);
+      if (chunkText) contentLines.push(chunkText);
+    }
+    if (!currentDate) continue; // 最初の見出しより前の内容（実測上は無い想定）は対象外
     for (const chunkHtml of chunks) {
       const chunkText = cleanText(chunkHtml);
       const speakerM = SPEAKER_LINE_RE.exec(chunkText);

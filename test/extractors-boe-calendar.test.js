@@ -481,6 +481,25 @@ test('extractBoeCalendar: 講演0件でも、説明がつかない行（形の�
   assert.match(r.reason, /話者行を1件も抽出できなかった/);
 });
 
+// 2026-12-13追加（しょうさん指摘）: 同じ段落の中で、公表物の告知と読めない形式の講演が <br /><br /> で並んでいる場合、
+// 先頭の公表物の名前だけで「説明がつく」と判断してはいけない（話者を読むのと同じ chunk の単位で、すべてが
+// No events listed. か公表物の告知である場合だけ説明がつく）
+test('extractBoeCalendar: 公表物の告知と読めない形式の講演が同じ段落（<br /><br /> 区切り）にあれば構造変化の疑い', () => {
+  const pub = '<p><a href="/monetary-policy-summary-and-minutes/2026/december-2026">Monetary Policy Summary and minutes of the Monetary Policy Committee meeting - December 2026</a> (12pm).&nbsp;</p>';
+  assert.ok(fxNoSpeakers().includes(pub));
+  for (const sep of ['<br /><br />', '<br><br>', '<br/>\n<br/>']) {
+    const html = fxNoSpeakers().replace(pub, pub.replace('&nbsp;</p>', `${sep}Andrew Bailey - Speech at the Mansion House, London (7pm).</p>`));
+    const r = extractBoeCalendar(html, { targetWeek: { targetWeekStart: '2026-12-14' } });
+    assert.equal(r.ok, false, JSON.stringify(sep));
+    assert.match(r.reason, /話者行を1件も抽出できなかった/);
+  }
+  // 同じ段落でも、2つ目も公表物の告知なら説明がつく
+  const twoPubs = fxNoSpeakers().replace(pub, pub.replace('&nbsp;</p>', '<br /><br />Financial Stability Report - December 2026 (10.30am).</p>'));
+  const ok = extractBoeCalendar(twoPubs, { targetWeek: { targetWeekStart: '2026-12-14' } });
+  assert.equal(ok.ok, true, ok.reason);
+  assert.match(ok.warnings[0], /公表物の告知（Monetary Policy Summary and minutes、Financial Stability Report）/);
+});
+
 test('extractBoeCalendar: 講演0件でも、「Upcoming key publications」欄に無い公表物の行があれば構造変化の疑い（推測で認めない）', () => {
   const html = fxNoSpeakers().replace('<p><a href="/monetary-policy-summary-and-minutes/2026/december-2026">Monetary Policy Summary and minutes of the Monetary Policy Committee meeting - December 2026</a> (12pm).&nbsp;</p>', '<p>Agents&rsquo; summary of business conditions - 2026 Q4 (10am).</p>');
   assert.notEqual(html, fxNoSpeakers());
