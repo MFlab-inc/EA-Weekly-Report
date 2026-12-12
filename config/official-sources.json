@@ -1010,9 +1010,9 @@
       "recurring_check_refs": [],
       "residual_monitor_weeks": 4,
       "schedule_status": "confirmed",
-      "confirmed_at": "2026-10-10",
-      "confirmed_by": "しょうさん（ISM公式カレンダーページの目視確認）＋Claude Code（WebSearch複数独立ソースでの裏付け）",
-      "confirmed_note": "2026年9月・10月分（製造業9/1・非製造業9/3、製造業10/1・非製造業10/5）は2026-08-14にしょうさんがISM公式カレンダーページと目視突合済み。2026-10-10、10/12週の残量監視WARN対応でしょうさんが11月・12月分（製造業11/2・非製造業11/4、製造業12/1・非製造業12/3）をISM公式カレンダーページで確認し報告、Claude Code側もWebSearch経由で同日付を独立に確認した。2027年1月分はISM公式ページがまだ2026年分しか公表しておらず（WebSearch複数ソースで1/5・1/6の2説があり未確定）、推測での登録は行わない。次回の年次確認は残量監視WARN（対象週+4週先までscheduleに日程が無い場合）で促す運用とする",
+      "confirmed_at": "2026-12-13",
+      "confirmed_by": "しょうさん（ISM公式カレンダーページの目視確認・表の機械抽出、2026-12-13）",
+      "confirmed_note": "2026-12-13: しょうさんがISM公式カレンダーページ（https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/）の『2027 ISM PMI Reports Release Dates』で、2027年の12か月分（製造業・サービス業）を確認（ブラウザでの目視と表の機械抽出。WebFetchではログイン画面に転送されるため取得できない）。1月の製造業は公式の注記『*Release date adjusted due to the New Year's holiday schedule.』により1/5（第1営業日の規則なら1/4）。ISMの11月分の発表文（製造業2026-12-01、サービス業2026-12-03）にも『January 5, 2027』『January 7, 2027』と記載されていることを確認。表にある『SC Planning Forecast』の行は登録しない。次回の年次確認は2028年分（残量監視WARNで促す）。（これまでの経緯）2026年9月・10月分（製造業9/1・非製造業9/3、製造業10/1・非製造業10/5）は2026-08-14にしょうさんがISM公式カレンダーページと目視突合済み。2026-10-10、10/12週の残量監視WARN対応でしょうさんが11月・12月分（製造業11/2・非製造業11/4、製造業12/1・非製造業12/3）をISM公式カレンダーページで確認し報告、Claude Code側もWebSearch経由で同日付を独立に確認した。2027年1月分はISM公式ページがまだ2026年分しか公表しておらず（WebSearch複数ソースで1/5・1/6の2説があり未確定）、推測での登録は行わない。次回の年次確認は残量監視WARN（対象週+4週先までscheduleに日程が無い場合）で促す運用とする",
       "schedule": [
         {
           "date": "2026-08-03",
@@ -1073,6 +1073,150 @@
           "kind": "pmi_ism",
           "subtype": "services",
           "note": "2026-10-10、しょうさんがISM公式カレンダーページで確認・報告。Claude CodeもWebSearch複数独立ソースで同日付を確認"
+        },
+        {
+          "date": "2027-01-05",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）。公式の注記『*Release date adjusted due to the New Year's holiday schedule.』あり（第1営業日の規則なら1/4だが、公式は1/5）。ISMの11月分製造業の発表文（2026-12-01）にも『January 5, 2027』と記載"
+        },
+        {
+          "date": "2027-01-07",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）。ISMの11月分サービス業の発表文（2026-12-03）にも『January 7, 2027』と記載"
+        },
+        {
+          "date": "2027-02-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-02-03",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-03-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-03-03",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-04-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-04-05",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-05-03",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-05-05",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-06-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-06-03",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-07-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-07-06",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-08-02",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-08-04",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-09-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-09-03",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-10-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-10-05",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-11-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-11-03",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-12-01",
+          "kind": "pmi_ism",
+          "subtype": "manufacturing",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
+        },
+        {
+          "date": "2027-12-03",
+          "kind": "pmi_ism",
+          "subtype": "services",
+          "note": "2026-12-13、しょうさんがISM公式カレンダーページの『2027 ISM PMI Reports Release Dates』の表で確認（ブラウザでの目視と表の機械抽出）"
         }
       ],
       "draft_rule": {
@@ -1134,6 +1278,7 @@
         { "date": "2026-09-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-10-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-11-23", "kind": "pmi_ism", "subtype": "flash" },
+        { "date": "2026-12-16", "kind": "pmi_ism", "subtype": "flash", "note": "2026-12-13、しょうさんがS&P Global公式PMIカレンダー（https://www.pmi.spglobal.com/Public/Release/ReleaseDates）をブラウザで確認: 『December 16 14:45 UTC Flash US PMI』。announce_time_by_kind（09:45 America/New_York）と一致（日本時間23:45）。12月は規則で計算しない月（draft_rule.december_excluded）のため手動で登録。このカレンダーに2027年1月分はまだ載っていない（2027-01-22は規則で計算した日付のまま）" },
         { "date": "2027-01-22", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-02-19", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-03-22", "kind": "pmi_ism", "subtype": "flash" },
@@ -2038,6 +2183,55 @@
         {
           "date": "2026-12-04",
           "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-01-07",
+          "kind": "pmi_ism",
+          "note": "2026-12-13、しょうさんが公式FAQ（https://iveypmi.uwo.ca/faq/）の『Index Release Dates in 2027 are: January 7, February 5, …, December 7』をブラウザで確認（2027年の12件すべて同じ根拠）"
+        },
+        {
+          "date": "2027-02-05",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-03-05",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-04-06",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-05-06",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-06-04",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-07-07",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-08-06",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-09-08",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-10-06",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-11-05",
+          "kind": "pmi_ism"
+        },
+        {
+          "date": "2027-12-07",
+          "kind": "pmi_ism"
         }
       ],
       "access": {
@@ -2055,7 +2249,7 @@
           "tz": "America/Toronto"
         }
       },
-      "notes": "優先度B6。2026-08-14実測: robots.txt許可・HTTP 200・61KB HTMLで到達確認済み。FAQページ本文に『Index Release Dates in 2026 are: January 7, February 6, ..., December 4』という平文の年間発表日一覧が直接埋め込まれており、静的HTMLから容易に抽出可能と確認（ISMのような自動取得ブロックなし）。ground truth（8/7）と完全一致。『第3または第4営業日、米東部標準時10:00』との記載あり（ISMのような一律ルールではなく年ごとに確定値を都度取得する方式が適切）"
+      "notes": "優先度B6。2026-08-14実測: robots.txt許可・HTTP 200・61KB HTMLで到達確認済み。FAQページ本文に『Index Release Dates in 2026 are: January 7, February 6, ..., December 4』という平文の年間発表日一覧が直接埋め込まれており、静的HTMLから容易に抽出可能と確認（ISMのような自動取得ブロックなし）。ground truth（8/7）と完全一致。『第3または第4営業日、米東部標準時10:00』との記載あり（ISMのような一律ルールではなく年ごとに確定値を都度取得する方式が適切）。2026-12-13: 2027年分（12件）を、しょうさんが公式FAQの『Index Release Dates in 2027 are: …』でブラウザ確認したとおり登録"
     },
     {
       "id": "us_frb_policy_rate",
@@ -2726,6 +2920,7 @@
         { "date": "2026-09-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-10-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-11-23", "kind": "pmi_ism", "subtype": "flash" },
+        { "date": "2026-12-16", "kind": "pmi_ism", "subtype": "flash", "note": "2026-12-13、しょうさんがS&P Global公式PMIカレンダー（https://www.pmi.spglobal.com/Public/Release/ReleaseDates）をブラウザで確認: 『December 16 08:30 UTC Flash Germany PMI』。announce_time_by_kind（09:30 Europe/Berlin）と一致（日本時間17:30）。12月は規則で計算しない月（draft_rule.december_excluded）のため手動で登録。このカレンダーに2027年1月分はまだ載っていない（2027-01-22は規則で計算した日付のまま）" },
         { "date": "2027-01-22", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-02-19", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-03-22", "kind": "pmi_ism", "subtype": "flash" },
@@ -2783,6 +2978,7 @@
         { "date": "2026-09-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-10-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-11-23", "kind": "pmi_ism", "subtype": "flash" },
+        { "date": "2026-12-16", "kind": "pmi_ism", "subtype": "flash", "note": "2026-12-13、しょうさんがS&P Global公式PMIカレンダー（https://www.pmi.spglobal.com/Public/Release/ReleaseDates）をブラウザで確認: 『December 16 09:00 UTC Flash Eurozone PMI』。announce_time_by_kind（10:00 Europe/Berlin）と一致（日本時間18:00）。12月は規則で計算しない月（draft_rule.december_excluded）のため手動で登録。このカレンダーに2027年1月分はまだ載っていない（2027-01-22は規則で計算した日付のまま）" },
         { "date": "2027-01-22", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-02-19", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-03-22", "kind": "pmi_ism", "subtype": "flash" },
@@ -2844,6 +3040,7 @@
         { "date": "2026-09-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-10-23", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2026-11-23", "kind": "pmi_ism", "subtype": "flash" },
+        { "date": "2026-12-16", "kind": "pmi_ism", "subtype": "flash", "note": "2026-12-13、しょうさんがS&P Global公式PMIカレンダー（https://www.pmi.spglobal.com/Public/Release/ReleaseDates）をブラウザで確認: 『December 16 09:30 UTC Flash UK PMI』。announce_time_by_kind（09:30 Europe/London）と一致（日本時間18:30）。12月は規則で計算しない月（draft_rule.december_excluded）のため手動で登録。このカレンダーに2027年1月分はまだ載っていない（2027-01-22は規則で計算した日付のまま）" },
         { "date": "2027-01-22", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-02-19", "kind": "pmi_ism", "subtype": "flash" },
         { "date": "2027-03-22", "kind": "pmi_ism", "subtype": "flash" },

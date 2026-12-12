@@ -1286,6 +1286,44 @@ test('checkWeeklyScrapeSource: 「Australian National Accounts: Finance and Weal
   assert.deepEqual(result.unregistered, [], 'kind不一致の行はunregistered等のWARN経路にも一切乗らないはず');
 });
 
+// 2026-12-13追加（しょうさん指摘、12/14週の台帳で英雇用統計が gb-employment_situation-2026-12-15 と -2 の2件になった
+// 事例の回帰テスト）: ONS releases API（query=Labour）の応答に、本物の雇用統計『UK Labour Market: December 2026』と、
+// 統計の品質評価の報告書『UK labour market statistics quarterly quality assessment: December 2026』が同じ日時で並んでいた。
+// classifyRowKind（実データ経路）で、品質評価の報告書は雇用統計に分類されず、雇用統計は1件だけになることを確かめる
+test('checkWeeklyScrapeSource: gb_onsの品質評価の報告書は雇用統計に分類されず、雇用統計は1件だけ（12/14週の重複の回帰テスト）', async () => {
+  const { checkWeeklyScrapeSource } = await loadHarness();
+  const rel = (title, uri) => ({
+    uri, date_changes: null,
+    description: { title, summary: '', release_date: '2026-12-15T07:00:00.000Z', published: false, cancelled: false, finalised: true, postponed: false, census: false },
+  });
+  const body = JSON.stringify({
+    took: 1, breakdown: {},
+    releases: [
+      rel('UK Labour Market: December 2026', '/releases/uklabourmarketdecember2026'),
+      rel('UK labour market statistics quarterly quality assessment: December 2026', '/releases/uklabourmarketstatisticsquarterlyqualityassessmentdecember2026'),
+    ],
+  });
+  const source = {
+    id: 'gb_ons', status: 'active', country: 'GB', kinds: ['employment_situation'], type: 'weekly_scrape',
+    access: { targets: [{ label: 'releases_api_upcoming_labour', url: 'https://example.invalid/ons?query=Labour' }] },
+    announce_time_by_kind: { employment_situation: { local_time: '07:00', tz: 'Europe/London' } },
+  };
+  const targetWeek = {
+    collectionDate: '2026-12-12', targetWeekStart: '2026-12-14', targetWeekEnd: '2026-12-18',
+    dates: [
+      { date: '2026-12-14', md: '12/14', weekday: '月' }, { date: '2026-12-15', md: '12/15', weekday: '火' },
+      { date: '2026-12-16', md: '12/16', weekday: '水' }, { date: '2026-12-17', md: '12/17', weekday: '木' },
+      { date: '2026-12-18', md: '12/18', weekday: '金' },
+    ],
+  };
+  const fetchImpl = async () => ({ ok: true, status: 200, text: async () => body });
+  const result = await checkWeeklyScrapeSource(source, targetWeek, { fetchImpl, eventNames: REAL_EVENT_NAMES });
+  assert.equal(result.ok, true, JSON.stringify(result).slice(0, 300));
+  const emp = result.thisWeek.filter((c) => c.kind === 'employment_situation');
+  assert.equal(emp.length, 1, `雇用統計は1件のはず: ${JSON.stringify(emp.map((c) => c.sourceEvidence || c.rawTitle || c.title))}`);
+  assert.deepEqual(result.unregistered, [], '品質評価の報告書は掲載対象外として静かに除外されるはず');
+});
+
 // 2026-10-03追加（しょうさん指摘: 9/28週で2026-10-01発表の貿易収支『International Trade in
 // Goods, August 2026』が未検出だった、取りこぼしの再発防止用回帰テスト）。真因はfuture-releases-
 // calendar（デフォルトページ）の掲載horizonが変動すること（キーワード不一致ではない。GitHub
