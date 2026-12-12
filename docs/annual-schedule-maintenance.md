@@ -91,11 +91,14 @@ S&P Global/HCOB Flash Manufacturing & Services PMI（DE/EU/GBの3ヶ国、`de_fl
 
 **検証**: WebSearch研究agent3系統（DE/EU/GB個別）＋GOV.UK公式データでの機械計算という独立2経路で、2024年通年＋2025年8月〜2026年7月の直近24ヶ月を突合し、12月を除く22/22ヶ月で完全一致することを確認した（2026年3月・2024年3月のGood Friday前倒しケース、2024年5月のEarly May+Spring Bank Holiday2件重複ケースを含む）。
 
-**12月の扱い（規則の唯一の例外）**: 12月はクリスマス休暇を避けるため意図的に大きく前倒しされる（2024年12/16・2025年12/16、いずれも実績確認済み）が、機械的な規則が見出せなかったため`flashPmiDraftForMonth(y, 12)`は常に`null`を返す設計にした。**12月分はscheduleに含めない**（他の月と違い、この穴は残量監視WARN（`residual_monitor_weeks`）では検知できない——12月の前後の月にscheduleエントリがあるため「対象週から数週先までに日程が1件も無い」という残量監視の判定条件に引っかからない）。よって12月の対象週に到達する前に、年次確認の一環として以下を必ず実施すること:
+**12月の扱い（規則の唯一の例外）**: 12月はクリスマス休暇を避けるため意図的に大きく前倒しされる（2024年12/16・2025年12/16、いずれも実績確認済み）が、機械的な規則が見出せなかったため`flashPmiDraftForMonth(y, 12)`は常に`null`を返す設計にした。**12月分はscheduleに含めない**（規則で計算しないため、毎年手動で登録する。登録漏れの知らせ方は下の3を参照）。よって12月の対象週に到達する前に、年次確認の一環として以下を必ず実施すること:
 
-1. 11月中（対象週の3〜4週前を目安に）、DE/EU/GB flash PMIの直近報道（Reuters/investingLive/ForexLive等の同日速報記事）を検索し、実際の12月発表日を確認する
-2. `config/official-sources.json`のde_flash_pmi/eu_flash_pmi/gb_flash_pmiのschedule配列へ、確認した日付を3ソース同時に追記する（3ヶ国は同一暦日のため一括で反映できる）
-3. 未追記のまま12月の対象週に到達した場合は`checkAnnualScheduleSource`が日程未検出として扱い、通常の週次ゲート（欠落WARN/HOLD）で検知される（安全側フォールバック。誤った日付を黙って出力するよりも、検知して手動確認を促す設計）
+1. 11月中（対象週の3〜4週前を目安に）、実際の12月発表日を確認する。S&P Global公式PMIカレンダー（https://www.pmi.spglobal.com/Public/Release/ReleaseDates 。こちらの環境・GitHub Actionsからは自動取得できないため、ブラウザで確認する）が一次情報。補助としてDE/EU/GB flash PMIの直近報道（Reuters/investingLive/ForexLive等の同日速報記事）
+2. `config/official-sources.json`のde_flash_pmi/eu_flash_pmi/gb_flash_pmi/us_flash_pmiのschedule配列へ、確認した日付を同時に追記する（4ソースは同一暦日で運用。2026年も12/16で4ソース同日だった）。根拠（確認日・確認した人・掲載内容）を各エントリのnoteに書く
+3. 未追記のまま12月が近づくと、`【要対応】12月分の日程が未登録`のWARNが出る（`scripts/lib/fail-closed.js`の`checkDecemberScheduleRegistered`。`draft_rule.december_excluded: true`のソースが対象）。対象週から4週先（`residual_monitor_weeks`）までに12月の週が来た時点（11月上旬の週）から出て、対象週自体が12月にかかる週は「この週の発表がレポートに載らない恐れ」と強い文言になる。いずれもWARNで、判定（PUBLISH_READY/HOLD）は変えない
+   - 2026-12-13訂正: 以前この欄には「`checkAnnualScheduleSource`が日程未検出として扱い、通常の週次ゲート（欠落WARN/HOLD）で検知される」と書いていたが誤り。`checkAnnualScheduleSource`は対象週に日程が無くても`ok:true`を返す（日程が無い週は「その週の発表なし」として扱う）ため、週次ゲートでは検知されない
+   - 同じく「残量監視WARNでは検知できない」とも書いていたが誤り。11月と1月の間が4週を超えるため、11月下旬の週から残量監視WARN（「4週先までの日程が見つからない」）は出る。ただし12月分の登録漏れとは書かれない間接的な知らせのため、上の専用のWARNを追加した
+   - 2026年の実例: 12月分が未登録のまま、11/30週から残量監視WARNが3週続いた。2026-12-13にしょうさんがS&P Global公式PMIカレンダーで12/16を確認して4ソースへ追記し、12/14週を作り直した
 
 **月曜FF事後突合への組み込み（しょうさん条件4）**: このソースは規則生成＋年1回手動確認という他の完全確定ソースより精度限界のある方式のため、`config/official-sources.json`の各エントリのnotes/confirmed_noteに「規則生成・年次手動確認・月曜FF突合でのクロスチェック対象」と明記した。月曜のFF事後突合run（task #39）で、DE/EU/GB flash PMIの実際の発表日・時刻がscheduleの値と一致するかを確認し、不一致があれば`docs/coverage-gap-2026-08-15.md`系のdiscrepancy-reportに計上する運用とする。
 

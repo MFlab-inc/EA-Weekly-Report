@@ -485,6 +485,7 @@ function buildMetaMessages(report) {
   if (report.outcome.status === 'WARN') warnings.push(...(report.outcome.reasons || []));
   if (report.outcome.status === 'HOLD') holds.push(...(report.outcome.reasons || []));
   warnings.push(...(report.residualWarnings || []).map((w) => `残量監視WARN: ${w.id} — ${w.warn}`));
+  warnings.push(...(report.decemberMissingWarnings || []).map((w) => `【要対応】12月分の日程が未登録: ${w.id} — ${w.warn}`));
   warnings.push(...(report.recurringMissingWarnings || []));
   warnings.push(...(report.catalogAuditWarnings || []));
   warnings.push(...(report.extractorWarnings || []));

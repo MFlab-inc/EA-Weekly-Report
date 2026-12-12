@@ -18,7 +18,7 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getTargetWeek, formatYmd, parseYmd, addDays, isWithinWeek } from '../lib/dates.js';
-import { decideRunOutcome, isExpectedThisWeek, checkResidualMonitoring, checkRecurringMissing, combineOutcomes } from '../lib/fail-closed.js';
+import { decideRunOutcome, isExpectedThisWeek, checkResidualMonitoring, checkDecemberScheduleRegistered, checkRecurringMissing, combineOutcomes } from '../lib/fail-closed.js';
 import { matchesRecurringRule } from '../lib/recurring-rules.js';
 import { createRobotsChecker } from '../lib/robots.js';
 import { resolveCandidateEvent, resolveKindCandidates } from '../lib/resolve-candidate.js';
@@ -858,6 +858,20 @@ export async function runChecks({ sourcesConfig, importanceRules, eventNames, ta
     }))
     .filter((r) => !r.ok);
 
+  // 2026-12-13追加（しょうさん指摘）: 12月を規則で計算しないソース（draft_rule.december_excluded）の
+  // 12月分の登録漏れを、残量監視とは別に明示的に知らせる（fail-closed.js checkDecemberScheduleRegistered参照）
+  const decemberMissingWarnings = sourcesConfig.sources
+    .filter((s) => s.type === 'annual_schedule_config' && s.draft_rule?.december_excluded === true)
+    .map((s) => ({
+      id: s.id,
+      ...checkDecemberScheduleRegistered(
+        (s.schedule || []).map((e) => e.date),
+        targetWeek.targetWeekStart,
+        s.residual_monitor_weeks || sourcesConfig.residual_monitor_default_weeks || 4
+      ),
+    }))
+    .filter((r) => !r.ok);
+
   const recurringMissingWarnings = checkRecurringMissing(
     importanceRules?.recurring_checks,
     targetWeek,
@@ -883,6 +897,7 @@ export async function runChecks({ sourcesConfig, importanceRules, eventNames, ta
     failures,
     outcome,
     residualWarnings,
+    decemberMissingWarnings,
     recurringMissingWarnings,
     catalogAuditWarnings,
     extractorWarnings,

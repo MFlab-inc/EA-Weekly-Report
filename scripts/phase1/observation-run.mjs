@@ -183,6 +183,7 @@ export function buildObservationSummary(report, sourcesConfig, importanceRules, 
       matchedEntriesCount: r.matchedEntries?.length,
     })),
     residualWarnings: report.residualWarnings,
+    decemberMissingWarnings: report.decemberMissingWarnings,
     recurringMissingWarnings: report.recurringMissingWarnings,
     candidateCount: candidates.length,
     star3Count: star3.length,
@@ -229,6 +230,10 @@ export function renderText(summary) {
   if (summary.residualWarnings?.length) {
     lines.push('## 残量監視WARN');
     for (const w of summary.residualWarnings) lines.push(`- ${JSON.stringify(w)}`);
+  }
+  if (summary.decemberMissingWarnings?.length) {
+    lines.push('## 12月分の日程が未登録（要対応）');
+    for (const w of summary.decemberMissingWarnings) lines.push(`- ${w.id}: ${w.warn}`);
   }
   if (summary.recurringMissingWarnings?.length) {
     lines.push('## 定例欠落WARN');
