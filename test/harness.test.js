@@ -1473,3 +1473,142 @@ test('checkWeeklyScrapeSource: 時刻未確定(timeAmbiguous)の候補は週末�
   assert.equal(r.ok, true);
   assert.ok(!r.thisWeek.some((c) => c.speakerLastName === 'Someone Else'), JSON.stringify(r.thisWeek));
 });
+
+// 2026-12-05新設（しょうさん決定・案B、12/7週の生成失敗[Issue #69]の回帰テスト）:
+// access.known_access_block（既知のアクセス拒否）を設定したソースが設定どおりのステータスで
+// 全URL取得に失敗した場合は、「2件以上同時失敗＝無条件HOLD」のカウントから外して単独で判定する
+function kabWeek() {
+  return {
+    collectionDate: '2026-12-05', targetWeekStart: '2026-12-07', targetWeekEnd: '2026-12-11',
+    dates: [
+      { date: '2026-12-07', md: '12/7', weekday: '月' }, { date: '2026-12-08', md: '12/8', weekday: '火' },
+      { date: '2026-12-09', md: '12/9', weekday: '水' }, { date: '2026-12-10', md: '12/10', weekday: '木' },
+      { date: '2026-12-11', md: '12/11', weekday: '金' },
+    ],
+  };
+}
+function kabSources({ kab = { http_status: 403, since: '2026-12-05', note: 'test' } } = {}) {
+  return {
+    sources: [
+      {
+        id: 'ca_boc_speeches', status: 'active', country: 'CA', kinds: ['official_speech'], type: 'weekly_scrape',
+        access: { targets: [{ label: 'speeches_feed', url: 'https://example.invalid/boc' }], ...(kab ? { known_access_block: kab } : {}) },
+        recurring_check_refs: [],
+      },
+      {
+        id: 'other_source_unimplemented', status: 'active', country: 'GB', kinds: ['official_speech'], type: 'weekly_scrape',
+        access: { targets: [{ label: 'main', url: 'https://example.invalid/other' }] },
+        recurring_check_refs: [],
+      },
+    ],
+  };
+}
+const statusFetch = (bocStatus) => async (url) => (url.includes('/boc')
+  ? { ok: bocStatus === 200, status: bocStatus, text: async () => '' }
+  : { ok: true, status: 200, text: async () => '<html>no rows</html>' });
+
+test('runChecks: 既知のアクセス拒否（403）と通常ソース1件の失敗が同時でもHOLDにならずWARNに留まる（12/7週の回帰テスト）', async () => {
+  const { runChecks } = await loadHarness();
+  const report = await runChecks({ sourcesConfig: kabSources(), importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl: statusFetch(403), eventNames: REAL_EVENT_NAMES });
+  assert.equal(report.failures.length, 2, '両方とも失敗としては記録される');
+  assert.equal(report.outcome.status, 'WARN');
+  assert.ok(report.outcome.reasons.some((r) => /ca_boc_speeches/.test(r) && /既知のアクセス拒否として同時失敗の判定から除外/.test(r)), JSON.stringify(report.outcome.reasons));
+  assert.ok(report.outcome.reasons.some((r) => /other_source_unimplemented/.test(r)));
+});
+
+test('runChecks: known_access_blockを設定していても、別のステータス（500）での失敗は通常どおり同時失敗に数えてHOLDになる', async () => {
+  const { runChecks } = await loadHarness();
+  const report = await runChecks({ sourcesConfig: kabSources(), importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl: statusFetch(500), eventNames: REAL_EVENT_NAMES });
+  assert.equal(report.outcome.status, 'HOLD');
+  assert.match(report.outcome.reasons[0], /判定不能: 2件のソースが同時に失敗/);
+});
+
+test('runChecks: known_access_blockが無ければ、403でも従来どおり同時失敗に数えてHOLDになる（既存の安全側の仕組みは不変）', async () => {
+  const { runChecks } = await loadHarness();
+  const report = await runChecks({ sourcesConfig: kabSources({ kab: null }), importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl: statusFetch(403), eventNames: REAL_EVENT_NAMES });
+  assert.equal(report.outcome.status, 'HOLD');
+});
+
+test('runChecks: known_access_block設定済みのソースが取得に成功したら「解消の可能性」を知らせる', async () => {
+  const { runChecks } = await loadHarness();
+  const feed = readFileSync(join(__dirname, 'fixtures', 'official-sources', 'ca_boc_speeches', 'speeches_feed.xml'), 'utf8');
+  const fetchImpl = async (url) => (url.includes('/boc')
+    ? { ok: true, status: 200, text: async () => feed }
+    : { ok: true, status: 200, text: async () => '<html>no rows</html>' });
+  const report = await runChecks({ sourcesConfig: kabSources(), importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl, eventNames: REAL_EVENT_NAMES });
+  assert.ok(!report.failures.some((f) => f.sourceId === 'ca_boc_speeches'));
+  assert.ok(report.extractorWarnings.some((w) => /既知のアクセス拒否の解消の可能性: ca_boc_speeches/.test(w)), JSON.stringify(report.extractorWarnings));
+});
+
+test('isKnownAccessBlockFailure: 全対象URLが設定どおりのステータスで失敗した場合だけtrue', async () => {
+  const { isKnownAccessBlockFailure } = await loadHarness();
+  const src = { access: { known_access_block: { http_status: 403, since: '2026-12-05', note: 'x' } } };
+  assert.equal(isKnownAccessBlockFailure({ ok: false, fetched: [{ ok: false, status: 403 }] }, src), true);
+  assert.equal(isKnownAccessBlockFailure({ ok: false, fetched: [{ ok: false, status: 403 }, { ok: false, status: 404 }] }, src), false);
+  assert.equal(isKnownAccessBlockFailure({ ok: false, fetched: [{ ok: false, reason: 'robots.txtで不許可' }] }, src), false);
+  assert.equal(isKnownAccessBlockFailure({ ok: false, reason: '抽出失敗', fetched: [{ ok: true, status: 200 }] }, src), false);
+  assert.equal(isKnownAccessBlockFailure({ ok: false, fetched: [{ ok: false, status: 403 }] }, { access: {} }), false);
+});
+
+// 2026-12-05追加（独立レビューの指摘を受けた追加テスト）
+test('isKnownAccessBlockFailure: 設定の形が崩れていても（http_status無し・文字列）、ステータスの無い失敗を除外しない（安全側）', async () => {
+  const { isKnownAccessBlockFailure } = await loadHarness();
+  const timeout = { ok: false, fetched: [{ ok: false, reason: 'fetch failed' }] };
+  const robots = { ok: false, fetched: [{ ok: false, reason: 'robots.txtで不許可' }] };
+  const noTargets = { ok: false, reason: '対象URL未設定（recon未実施）' };
+  for (const kab of [{}, { status: 403 }, true, 1, { http_status: '403' }]) {
+    const src = { access: { known_access_block: kab } };
+    assert.equal(isKnownAccessBlockFailure(timeout, src), false, JSON.stringify(kab));
+    assert.equal(isKnownAccessBlockFailure(robots, src), false, JSON.stringify(kab));
+    assert.equal(isKnownAccessBlockFailure({ ok: false, fetched: [{ ok: false, status: 403 }] }, src), false, JSON.stringify(kab));
+  }
+  assert.equal(isKnownAccessBlockFailure(noTargets, { access: { known_access_block: { http_status: 403 } } }), false);
+});
+
+test('runChecks: 既知のアクセス拒否のソースでもタイムアウトは除外せず、他の1件と合わせてHOLDになる', async () => {
+  const { runChecks } = await loadHarness();
+  const fetchImpl = async () => { throw new Error('connect ETIMEDOUT'); };
+  const report = await runChecks({ sourcesConfig: kabSources(), importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl, eventNames: REAL_EVENT_NAMES });
+  assert.equal(report.outcome.status, 'HOLD');
+});
+
+test('runChecks: 既知のアクセス拒否（403）を除外しても、他のソースが2件同時に失敗すれば従来どおりHOLDになる', async () => {
+  const { runChecks } = await loadHarness();
+  const cfg = kabSources();
+  cfg.sources.push({
+    id: 'other_source_unimplemented_2', status: 'active', country: 'GB', kinds: ['official_speech'], type: 'weekly_scrape',
+    access: { targets: [{ label: 'main', url: 'https://example.invalid/other2' }] }, recurring_check_refs: [],
+  });
+  const report = await runChecks({ sourcesConfig: cfg, importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl: statusFetch(403), eventNames: REAL_EVENT_NAMES });
+  assert.equal(report.outcome.status, 'HOLD');
+  assert.ok(report.outcome.reasons.some((r) => /判定不能: 2件のソースが同時に失敗.*other_source_unimplemented, other_source_unimplemented_2/.test(r)), JSON.stringify(report.outcome.reasons));
+});
+
+test('runChecks: 既知のアクセス拒否でも、対象週に発生する見込みがある（定例チェックが該当する）場合は単独でもHOLDになる', async () => {
+  const { runChecks } = await loadHarness();
+  const cfg = kabSources();
+  cfg.sources[0].recurring_check_refs = ['テスト用の定例'];
+  cfg.sources = [cfg.sources[0]];
+  const importanceRules = { recurring_checks: [{ name: 'テスト用の定例', rule: '毎年12月', action: 'WARN' }] };
+  const report = await runChecks({ sourcesConfig: cfg, importanceRules, targetWeek: kabWeek(), fetchImpl: statusFetch(403), eventNames: REAL_EVENT_NAMES });
+  assert.equal(report.outcome.status, 'HOLD');
+  assert.match(report.outcome.reasons[0], /見込みあり: ca_boc_speeches/);
+});
+
+test('runChecks: ブロックが解けて取得はできたが抽出に失敗した場合は、除外せず通常どおり数え、解消の可能性も知らせる', async () => {
+  const { runChecks } = await loadHarness();
+  const fetchImpl = async () => ({ ok: true, status: 200, text: async () => '<rss>形式が変わった</rss>' });
+  const report = await runChecks({ sourcesConfig: kabSources(), importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl, eventNames: REAL_EVENT_NAMES });
+  assert.equal(report.outcome.status, 'HOLD', 'BoCの抽出失敗＋他の1件＝2件同時失敗');
+  assert.ok(report.extractorWarnings.some((w) => /既知のアクセス拒否の解消の可能性: ca_boc_speeches/.test(w)));
+});
+
+test('runChecks: 見直し期限（review_after）以降も403が続けば【要判断】のWARNを出し、期限前は出さない', async () => {
+  const { runChecks } = await loadHarness();
+  const kab = { http_status: 403, since: '2026-12-05', review_after: '2027-01-02', note: 'test' };
+  const before = await runChecks({ sourcesConfig: kabSources({ kab }), importanceRules: { recurring_checks: [] }, targetWeek: kabWeek(), fetchImpl: statusFetch(403), eventNames: REAL_EVENT_NAMES });
+  assert.ok(!before.extractorWarnings.some((w) => /要判断/.test(w)), '12/5（期限前）は出ない');
+  const after = await runChecks({ sourcesConfig: kabSources({ kab }), importanceRules: { recurring_checks: [] }, targetWeek: { ...kabWeek(), collectionDate: '2027-01-02' }, fetchImpl: statusFetch(403), eventNames: REAL_EVENT_NAMES });
+  assert.ok(after.extractorWarnings.some((w) => /【要判断】既知のアクセス拒否の見直し期限超過: ca_boc_speeches は2026-12-05から403が続いており、見直し期限（2027-01-02）を過ぎた/.test(w)), JSON.stringify(after.extractorWarnings));
+  assert.equal(after.outcome.status, 'WARN', '強いWARNであって、配信は止めない');
+});
