@@ -50,6 +50,40 @@ function checkResidualMonitoring(scheduleDates, targetWeekStart, lookaheadWeeks 
   };
 }
 
+// 12月分の未登録の検知（2026-12-13新設、しょうさん指摘）。draft_rule.december_excluded のソース
+// （フラッシュPMI。12月は規則で計算できず手動登録が必要）は、12月分を登録し忘れても
+// checkAnnualScheduleSource は ok:true を返し（日程が無い週は「発生なし」扱い）、週次ゲートでは検知されない。
+// 残量監視（checkResidualMonitoring）は11月と1月の間が4週を超える年には結果的にWARNを出すが、
+// 「何が足りないか」が分からない。そこで、対象週から lookaheadWeeks 週先までに12月の日が含まれるのに、
+// その年の12月の日程が schedule に1件も無い場合に、明示的なWARNを返す。
+// 対象週（月〜金）自体が12月にかかる場合は、この週の発表が載らない恐れがあるとして強い文言にする。
+// scheduleDates: ISO日付文字列の配列。targetWeekStart: 対象週の月曜日（'YYYY-MM-DD'）
+// 戻り値: { ok: true } または { ok: false, warn, year, targetWeekInDecember }
+function checkDecemberScheduleRegistered(scheduleDates, targetWeekStart, lookaheadWeeks = 4) {
+  const start = toDate(targetWeekStart);
+  const friday = new Date(start.getTime() + 4 * 86400000);
+  const horizon = new Date(start.getTime() + lookaheadWeeks * 7 * 86400000);
+  const years = [...new Set([start, horizon].map((d) => d.getUTCFullYear()))];
+  for (const y of years) {
+    const decStart = toDate(`${y}-12-01`);
+    const decEnd = toDate(`${y}-12-31`);
+    if (horizon < decStart || start > decEnd) continue; // この年の12月は監視の範囲外
+    if ((scheduleDates || []).some((d) => String(d).startsWith(`${y}-12-`))) continue; // 登録済み
+    const targetWeekInDecember = !(friday < decStart || start > decEnd);
+    const head = `${y}年12月の日程がscheduleに1件も無い（12月は規則で計算しないため手動登録が必要）。`;
+    const tail = '公式の発表日を確認してscheduleに追記すること（docs/annual-schedule-maintenance.md参照）';
+    return {
+      ok: false,
+      year: y,
+      targetWeekInDecember,
+      warn: targetWeekInDecember
+        ? `${head}対象週(${fmt(start)}〜${fmt(friday)})は12月にかかるため、この週の発表がレポートに載らない恐れがある。${tail}`
+        : `${head}${lookaheadWeeks}週先(${fmt(horizon)})までに12月の週が来るため、それまでに${tail}`,
+    };
+  }
+  return { ok: true };
+}
+
 // 定例欠落検知（SPEC §3.4末尾）。recurring_checksのルールが対象週に該当するのに、
 // 該当kindのイベントが1件も検出されなかった場合はWARN（HOLDにはしない。祝日ずれの可能性があるため）。
 // recurringChecks: config/importance-rules.json の recurring_checks 配列
@@ -99,4 +133,4 @@ function combineOutcomes(...outcomes) {
   return { status, reasons };
 }
 
-module.exports = { isExpectedThisWeek, decideRunOutcome, checkResidualMonitoring, checkRecurringMissing, combineOutcomes };
+module.exports = { isExpectedThisWeek, decideRunOutcome, checkResidualMonitoring, checkDecemberScheduleRegistered, checkRecurringMissing, combineOutcomes };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isExpectedThisWeek, decideRunOutcome, checkResidualMonitoring, checkRecurringMissing, combineOutcomes } from '../scripts/lib/fail-closed.js';
+import { isExpectedThisWeek, decideRunOutcome, checkResidualMonitoring, checkDecemberScheduleRegistered, checkRecurringMissing, combineOutcomes } from '../scripts/lib/fail-closed.js';
 
 test('isExpectedThisWeek: いずれのシグナルもfalseならfalse', () => {
   assert.equal(isExpectedThisWeek({}), false);
@@ -124,4 +124,45 @@ test('combineOutcomes: WARN+HOLDならHOLD・両方のreasonsを連結', () => {
 test('combineOutcomes: 引数の順序に関わらず最も重い状態になる', () => {
   const r = combineOutcomes({ status: 'HOLD', reasons: ['hold-a'] }, { status: 'OK', reasons: [] });
   assert.equal(r.status, 'HOLD');
+});
+
+// 2026-12-13追加（しょうさん指摘）: 12月を規則で計算しないソース（フラッシュPMI）の12月分の登録漏れを、
+// 残量監視とは別に明示的に知らせる。checkAnnualScheduleSource は日程が無い週でも ok:true を返すため、
+// 週次ゲートでは検知されない（2026年は11/30週から残量監視WARNで間接的に気づけただけだった）
+const NO_DEC_2026 = ['2026-11-23', '2027-01-22'];
+const WITH_DEC_2026 = ['2026-11-23', '2026-12-16', '2027-01-22'];
+
+test('checkDecemberScheduleRegistered: 4週先までに12月が来ない週はok（10/26週・11/2週）', () => {
+  assert.equal(checkDecemberScheduleRegistered(NO_DEC_2026, '2026-10-26', 4).ok, true);
+  assert.equal(checkDecemberScheduleRegistered(NO_DEC_2026, '2026-11-02', 4).ok, true);
+});
+
+test('checkDecemberScheduleRegistered: 4週先に12月が来るのに12月分が無ければ、前もってWARN（11/9週）', () => {
+  const r = checkDecemberScheduleRegistered(NO_DEC_2026, '2026-11-09', 4);
+  assert.equal(r.ok, false);
+  assert.equal(r.year, 2026);
+  assert.equal(r.targetWeekInDecember, false);
+  assert.match(r.warn, /2026年12月の日程がscheduleに1件も無い/);
+  assert.match(r.warn, /4週先\(2026-12-07\)までに12月の週が来る/);
+});
+
+test('checkDecemberScheduleRegistered: 対象週が12月にかかるのに12月分が無ければ、強い文言のWARN（11/30週・12/14週・年をまたぐ12/28週）', () => {
+  for (const week of ['2026-11-30', '2026-12-14', '2026-12-28']) {
+    const r = checkDecemberScheduleRegistered(NO_DEC_2026, week, 4);
+    assert.equal(r.ok, false, week);
+    assert.equal(r.targetWeekInDecember, true, week);
+    assert.match(r.warn, /この週の発表がレポートに載らない恐れがある/);
+  }
+});
+
+test('checkDecemberScheduleRegistered: 12月分が登録済みならok。12月を過ぎた1月の週もok', () => {
+  for (const week of ['2026-11-09', '2026-12-14', '2026-12-28']) assert.equal(checkDecemberScheduleRegistered(WITH_DEC_2026, week, 4).ok, true, week);
+  assert.equal(checkDecemberScheduleRegistered(NO_DEC_2026, '2027-01-04', 4).ok, true);
+});
+
+test('checkDecemberScheduleRegistered: 翌年の12月分は、その年の11月に前もってWARN（2027年12月が未登録なら2027-11-08週から）', () => {
+  assert.equal(checkDecemberScheduleRegistered(WITH_DEC_2026, '2027-11-01', 4).ok, true);
+  const r = checkDecemberScheduleRegistered(WITH_DEC_2026, '2027-11-08', 4);
+  assert.equal(r.ok, false);
+  assert.equal(r.year, 2027);
 });

@@ -964,3 +964,21 @@ test('実config — boc_policy_rate/rbnz_policy_rateのpolicy_rate日程はす�
     assert.ok(source.announce_time_by_kind.press_conference, `${id}: announce_time_by_kind.press_conferenceが未定義`);
   }
 });
+
+// 2026-12-13追加（しょうさん指摘）: 12月分の未登録WARN（harness の decemberMissingWarnings）が meta.warnings に
+// 「【要対応】12月分の日程が未登録」として載る
+test('buildLedger: decemberMissingWarnings が meta.warnings に【要対応】として載る', () => {
+  const report = {
+    targetWeek: { start: '2026-12-14', end: '2026-12-18' },
+    outcome: { status: 'OK', reasons: [] },
+    results: [],
+    residualWarnings: [], recurringMissingWarnings: [], catalogAuditWarnings: [],
+    decemberMissingWarnings: [{ id: 'de_flash_pmi', ok: false, year: 2026, targetWeekInDecember: true, warn: '2026年12月の日程がscheduleに1件も無い（テスト）' }],
+  };
+  const ledger = buildLedger({
+    report, sourcesConfig: { sources: [] }, manualEventsConfig: { entries: [] }, officialsConfig: { officials },
+    candidates: [], expectedCoverageResult: { required: [], missing: [] }, recurringChecksStatus: [],
+    pipelineVersion: 'test', generatedAt: '2026-12-12T09:00:00+09:00',
+  });
+  assert.ok(ledger.meta.warnings.includes('【要対応】12月分の日程が未登録: de_flash_pmi — 2026年12月の日程がscheduleに1件も無い（テスト）'), JSON.stringify(ledger.meta.warnings));
+});

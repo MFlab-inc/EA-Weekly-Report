@@ -2908,7 +2908,7 @@
       "schedule_status": "confirmed",
       "confirmed_at": "2026-08-15",
       "confirmed_by": "Claude Code（3経路の独立検証・GOV.UK公式データでの機械計算突合、しょうさん承認2026-08-15）",
-      "confirmed_note": "12月は例年、クリスマス休暇を避けるため意図的に大きく前倒しされる（2024年12/16・2025年12/16、いずれも実績確認済み）が、機械的な規則が見出せなかったためscheduleに含めていない（flashPmiDraftForMonth(y,12)は常にnullを返す設計）。12月の対象週に到達する前に、年次確認（docs/annual-schedule-maintenance.md）で報道等から実際の発表日を確認しschedule配列へ手動追記すること。未追記のまま該当週に到達した場合はcheckAnnualScheduleSourceが日程未検出として扱い、通常の週次ゲート（欠落WARN/HOLD）で検知される（残量監視のresidual_monitor_weeksでは検知できない内部的な穴のため、この運用手順で代替する）",
+      "confirmed_note": "12月は例年、クリスマス休暇を避けるため意図的に大きく前倒しされる（2024年12/16・2025年12/16、いずれも実績確認済み）が、機械的な規則が見出せなかったためscheduleに含めていない（flashPmiDraftForMonth(y,12)は常にnullを返す設計）。12月の対象週に到達する前に、年次確認（docs/annual-schedule-maintenance.md）で報道等から実際の発表日を確認しschedule配列へ手動追記すること。（2026-12-13訂正）未追記のまま12月が近づくと、harnessの12月分の登録漏れチェック（scripts/lib/fail-closed.js checkDecemberScheduleRegistered、draft_rule.december_excludedのソースが対象）が、対象週から4週先までに12月の週が来た時点（11月上旬の週）から『【要対応】12月分の日程が未登録』のWARNを出す（対象週自体が12月にかかる週は「この週の発表がレポートに載らない恐れ」と強い文言。いずれもWARNで判定は変えない）。以前の記述「checkAnnualScheduleSourceが日程未検出として扱い、通常の週次ゲート（欠落WARN/HOLD）で検知される」は誤り（checkAnnualScheduleSourceは日程が無い週でもok:trueを返し、週次ゲートでは検知されない）。「残量監視では検知できない」も誤りで、11月と1月の間が4週を超えるため11月下旬の週から残量監視WARNは出る（ただし12月分の登録漏れとは書かれない間接的な知らせ。2026年はこの残量監視WARNが11/30週から3週続き、12/13に12月分を追記して12/14週を作り直した）",
       "draft_rule": {
         "description": "月末から5英国営業日前（営業日は週末＋England and Wales銀行休業日を除外）。12月は規則性が無く手動確定が必要なため生成対象外。scripts/lib/flash-pmi-schedule.js（flashPmiDraftForMonth/flashPmiDraftRange）で計算し、人間またはClaude Codeが年1回、公式報道等と突合・確定する",
         "business_day_rule": "5th_gb_business_day_before_month_end",
@@ -2966,7 +2966,7 @@
       "schedule_status": "confirmed",
       "confirmed_at": "2026-08-15",
       "confirmed_by": "Claude Code（3経路の独立検証・GOV.UK公式データでの機械計算突合、しょうさん承認2026-08-15）",
-      "confirmed_note": "12月の扱い・残量監視の限界についてはde_flash_pmi notes/confirmed_noteと同一（DE/EU/GBは同一規則・同一暦日で運用）",
+      "confirmed_note": "12月の扱い（12月分の登録漏れの検知を含む。2026-12-13訂正）についてはde_flash_pmi notes/confirmed_noteと同一（DE/EU/GBは同一規則・同一暦日で運用）",
       "draft_rule": {
         "description": "月末から5英国営業日前（営業日は週末＋England and Wales銀行休業日を除外）。12月は規則性が無く手動確定が必要なため生成対象外。scripts/lib/flash-pmi-schedule.js（flashPmiDraftForMonth/flashPmiDraftRange）で計算し、人間またはClaude Codeが年1回、公式報道等と突合・確定する",
         "business_day_rule": "5th_gb_business_day_before_month_end",
@@ -3028,7 +3028,7 @@
       "schedule_status": "confirmed",
       "confirmed_at": "2026-08-15",
       "confirmed_by": "Claude Code（3経路の独立検証・GOV.UK公式データでの機械計算突合、しょうさん承認2026-08-15）",
-      "confirmed_note": "12月の扱い・残量監視の限界についてはde_flash_pmi notes/confirmed_noteと同一（DE/EU/GBは同一規則・同一暦日で運用）",
+      "confirmed_note": "12月の扱い（12月分の登録漏れの検知を含む。2026-12-13訂正）についてはde_flash_pmi notes/confirmed_noteと同一（DE/EU/GBは同一規則・同一暦日で運用）",
       "draft_rule": {
         "description": "月末から5英国営業日前（営業日は週末＋England and Wales銀行休業日を除外）。12月は規則性が無く手動確定が必要なため生成対象外。scripts/lib/flash-pmi-schedule.js（flashPmiDraftForMonth/flashPmiDraftRange）で計算し、人間またはClaude Codeが年1回、公式報道等と突合・確定する",
         "business_day_rule": "5th_gb_business_day_before_month_end",
