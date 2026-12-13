@@ -173,6 +173,33 @@
       "source_note": "2026-11-28、しょうさん依頼（11/30週への掲載）。S&P Global US Manufacturing PMI 確報値（11月分）。一次ソース（pmi.spglobal.com）は到達不可（us_flash_pmiのaccess.note参照、同日のGitHub Actions実ネットワーク再確認でもHTTP 403）。日時は、みんかぶFXの経済指標カレンダー（https://fx.minkabu.jp/indicators?date=2026-11-28 、しょうさん提供のスクリーンショット: 12/1 23:45『アメリカ・PMI（確報値）11月[製造業PMI・確報値]』）と、『確報値は毎月第1営業日の9:45 ET』という発表慣行（過去実績: 2025年12月分=2026-01-02 9:45 ET、WebSearchで確認）の一致による。9:45 ET（EST）=23:45 JST。一次ソース本体での確認ではない点に注意。重要度は★★（Claude Code案。速報値[us_flash_pmi]と同じ扱い。確報値は速報値の修正版で、15分後のISM製造業景況指数[★★★、12/2 00:00]の停止枠ともほぼ重なるため★★★にしても停止判断は変わらない）。今週限りの手動登録",
       "registered_by": "Claude Code（しょうさん依頼。重要度はClaude Code案、要しょうさん確認）",
       "registered_at": "2026-11-28"
+    },
+    {
+      "id": "boc-speech-macklem-2026-12-15",
+      "date": "2026-12-15",
+      "local_time": "14:35",
+      "tz": "America/Toronto",
+      "country": "CA",
+      "kind": "official_speech",
+      "display_name": "マックレムBOC総裁の発言",
+      "importance": 3,
+      "speaker_last_name": "Tiff Macklem",
+      "source_note": "2026-12-13、12/14週の公開版に載っていないとの指摘（GPT、しょうさん経由）を受けて登録。12/14週はカナダ中銀の講演RSS（ca_boc_speeches）の取得には成功したが、RSSは講演の実施後に載る仕組みのため、事前に告知された講演は自動では載らない（ops/SATURDAY_AUDIT.md の手順で手動確認する運用だったが、今週は403のWARNが出なかったため確認の合図が出なかった）。一次ソース: カナダ中銀公式アドバイザリ https://www.bankofcanada.ca/2026/12/2026-12-speech-tiff-macklem-governor-bank-canada-2026-12-15/ （2026-12-13にページを直接取得して確認）。『OTTAWA – On Tuesday, December 15, 2026, Tiff Macklem, Governor of the Bank of Canada, will speak before the Greater Vancouver Board of Trade.』『Time: 14:35 (Eastern Time)』『The embargo will be lifted at 14:20 (ET)』『The Governor's text will be available on the Bank's website at 14:20 (ET)』『At approximately 16:00 (ET), the Governor will hold a press conference』。同ページ下の一覧にも『Speech: Greater Vancouver Board of Trade — Governor Tiff Macklem speaks before the Greater Vancouver Board of Trade (14:35 (ET) approx.)』『Media Availability: Greater Vancouver Board of Trade — Governor Tiff Macklem takes questions from reporters following his remarks (16:00 (ET) approx.)』と掲載。12月の米東部時間はUTC-5のため、日本時間は原稿公開 12/16 04:20、講演 12/16 04:35、記者会見 12/16 06:00ごろ。9/21のマックレム総裁講演（boc-speech-macklem-2026-09-21）と同じく、講演の開始時刻（14:35 ET）で登録する。原稿の公開はその15分前（14:20 ET＝日本時間12/16 04:20）。speaker_last_name は ca_boc_speeches の話者表記（cb:nameAsWritten『Tiff Macklem』）と同じにし、後日RSSに同じ講演が載っても二重に掲載されないようにした",
+      "registered_by": "Claude Code（カナダ中銀公式アドバイザリを直接取得して裏取り。要しょうさん確認）",
+      "registered_at": "2026-12-13"
+    },
+    {
+      "id": "boc-press-conference-macklem-2026-12-15",
+      "date": "2026-12-15",
+      "local_time": "16:00",
+      "tz": "America/Toronto",
+      "country": "CA",
+      "kind": "press_conference",
+      "display_name": "マックレムBOC総裁の記者会見",
+      "importance": 3,
+      "source_note": "2026-12-13登録（boc-speech-macklem-2026-12-15 と同じ指摘・同じ一次ソース）。講演後の記者会見（公式表記は『At approximately 16:00 (ET), the Governor will hold a press conference』『Media Availability … (16:00 (ET) approx.)』）。時刻は公式の目安（approximately）のまま16:00 ETで登録（日本時間12/16 06:00ごろ）。表示名・重要度は boc_policy_rate の記者会見と同じ表記にそろえた。一次ソース: カナダ中銀公式アドバイザリ https://www.bankofcanada.ca/2026/12/2026-12-speech-tiff-macklem-governor-bank-canada-2026-12-15/ （2026-12-13にページを直接取得して確認）。『OTTAWA – On Tuesday, December 15, 2026, Tiff Macklem, Governor of the Bank of Canada, will speak before the Greater Vancouver Board of Trade.』『Time: 14:35 (Eastern Time)』『The embargo will be lifted at 14:20 (ET)』『The Governor's text will be available on the Bank's website at 14:20 (ET)』『At approximately 16:00 (ET), the Governor will hold a press conference』。同ページ下の一覧にも『Speech: Greater Vancouver Board of Trade — Governor Tiff Macklem speaks before the Greater Vancouver Board of Trade (14:35 (ET) approx.)』『Media Availability: Greater Vancouver Board of Trade — Governor Tiff Macklem takes questions from reporters following his remarks (16:00 (ET) approx.)』と掲載。12月の米東部時間はUTC-5のため、日本時間は原稿公開 12/16 04:20、講演 12/16 04:35、記者会見 12/16 06:00ごろ。",
+      "registered_by": "Claude Code（カナダ中銀公式アドバイザリを直接取得して裏取り。要しょうさん確認）",
+      "registered_at": "2026-12-13"
     }
   ]
 }
