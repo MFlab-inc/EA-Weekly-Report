@@ -413,11 +413,13 @@ if ( 'a' === $phase ) {
 	t( 'blocked' === $r['result'] && ! mails(), 'C12a 記事に入っている週は、日曜18時過ぎに確認がHOLDでも期限の知らせを送らない' );
 	delete_option( 'eawi_test_hold_week' );
 	// C12b 月号が下書き（読者に見えない）なら、週が入っていても期限の知らせを送る
-	wp_update_post( array( 'ID' => $dec->ID, 'post_status' => 'draft' ) );
+	$upd = wp_update_post( array( 'ID' => $dec->ID, 'post_status' => 'draft' ), true );
+	$as  = EAWI_Auto::article_status( '2026-12-14' );
+	$st0 = EAWI_Auto::states();
 	clear_mails();
 	$r = EAWI_Auto::run( 'cron' );
 	$m = mails();
-	t( 'noop' === $r['result'] && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '12/14週がまだ記事に入っていません' ) && false !== strpos( $m[0]['message'], '読者には見えません' ), 'C12b 下書きの月号 → 期限の知らせ（読者に見えない）', $m ? $m[0]['subject'] : wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+	t( 'noop' === $r['result'] && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '12/14週がまだ記事に入っていません' ) && false !== strpos( $m[0]['message'], '読者には見えません' ), 'C12b 下書きの月号 → 期限の知らせ（読者に見えない）', $m ? $m[0]['subject'] : wp_json_encode( array( 'r' => $r, 'upd' => is_wp_error( $upd ) ? $upd->get_error_message() : $upd, 'status' => fresh( $dec->ID )->post_status, 'article' => $as, 'state' => $st0['2026-12-14'] ?? null, 'now' => EAWI_Auto::now()->format( 'c' ) ), JSON_UNESCAPED_UNICODE ) );
 	wp_update_post( array( 'ID' => $dec->ID, 'post_status' => 'publish' ) );
 
 	// C12 生成前の週（2027/6/7週は GitHub にまだ無い＝本物の HTTP 404）→ 知らせない。日曜18時を過ぎたら1回だけ知らせる
