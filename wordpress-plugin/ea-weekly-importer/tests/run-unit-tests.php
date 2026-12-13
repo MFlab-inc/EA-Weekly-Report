@@ -365,9 +365,18 @@ check( $L::GUARD_SAME_SOURCE === $L::guard( 'replace', $rec, 'S2', 'H0', 7 ), 'g
 check( $L::GUARD_SAME_SOURCE === $L::guard( 'replace', $rec, 'S1', 'H0', 7 ), 'guard: 週報は前回のままで記事も前回のまま（保存時に整えられた等）→ 取り込み直さない（繰り返し保存しない）' );
 check( $L::GUARD_CONFLICT === $L::guard( 'replace', $rec, null, 'H1', 7 ), 'guard: 記事の中のこの週を読めない → 衝突扱い' );
 check( $L::GUARD_FRESH === $L::guard( 'insert', null, null, 'H1', 7 ), 'guard: 追加・記録なし' );
-check( $L::GUARD_FRESH === $L::guard( 'insert', $rec, null, 'H1', 7 ), 'guard: 追加・新しい週報' );
+check( $L::GUARD_REMOVED === $L::guard( 'insert', $rec, null, 'H1', 7 ), 'guard: 追加・この記事に前に取り込んだ週が無い → 消された（週報が作り直されていても入れ直さない）' );
 check( $L::GUARD_REMOVED === $L::guard( 'insert', $rec, null, 'H0', 7 ), 'guard: 追加・前回と同じ週報 → 消された' );
-check( $L::GUARD_REMOVED === $L::guard( 'create', $rec, null, 'H0', 0 ), 'guard: 月号の作成・前回と同じ週報 → 消された' );
+check( $L::GUARD_FRESH === $L::guard( 'insert', $rec, null, 'H1', 8 ), 'guard: 追加・記録は別の記事のもの → 追加してよい' );
+check( $L::GUARD_REMOVED === $L::guard( 'create', $rec, null, 'H0', 0 ), 'guard: 月号の作成・前に取り込んだ週の月号が無い → 作らない' );
+check( $L::GUARD_REMOVED === $L::guard( 'create', $rec, null, 'H1', 0 ), 'guard: 月号の作成・週報が作り直されていても、前に取り込んだ週なら作らない' );
+check( $L::GUARD_FRESH === $L::guard( 'create', null, null, 'H1', 0 ), 'guard: 月号の作成・記録なし → 作ってよい' );
+$rec_h = array( 'post_id' => 7, 'saved_sha' => 'S2', 'source_sha' => 'H2', 'history' => array( 'S1' ) );
+check( $L::GUARD_REVERTED === $L::guard( 'replace', $rec_h, 'S1', 'H2', 7 ), 'guard: 週報は前回のまま・記事の中が前に取り込んだ古い版 → 戻っている（知らせる）' );
+check( $L::GUARD_SAME_SOURCE === $L::guard( 'replace', $rec_h, 'S9', 'H2', 7 ), 'guard: 週報は前回のまま・記事の中が手で直された（古い版ではない）→ そのまま' );
+check( $L::GUARD_PRISTINE === $L::guard( 'replace', $rec_h, 'S2', 'H3', 7 ), 'guard: 記録に古い版があっても、記事の中が前回のままで週報が新しければ差し替えてよい' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'replace' ) ) + $base, 'import', $L::GUARD_REVERTED );
+check( 'manual_needed' === $c['result'] && ! $c['execute'] && null !== $c['key'] && false !== strpos( $c['message'], '古い版' ), 'classify: 古い版に戻っている → 書き込まずに知らせる' );
 check( null === $L::guard( 'noop', $rec, 'S1', 'H0', 7 ), 'guard: 書き込まない処理は null' );
 $c = $L::classify( array( 'plan' => array( 'action' => 'create' ) ) + $base, 'import', $L::GUARD_TRASHED );
 check( 'manual_needed' === $c['result'] && ! $c['execute'] && false !== strpos( $c['message'], 'ゴミ箱' ), 'classify: 月号がゴミ箱にある → 新しく作らない' );
@@ -418,13 +427,17 @@ $c = $L::classify( array( 'plan' => array( 'action' => 'create' ) ) + $base, 'im
 check( 'manual_needed' === $c['result'] && ! $c['execute'] && false !== strpos( $c['message'], '同じタイトル' ), 'classify: 同じタイトルの月号らしき記事がある → 新しく作らない' );
 
 // 実行の後
-$ok = $L::after_execute( array( 'ok' => true, 'action' => 'insert', 'post_id' => 1 ), $imp );
-check( 'imported' === $ok['result'] && $imp['key'] === $ok['key'], 'after_execute: 成功 → 取り込みました（同じ知らせの目印）' );
-$failed_r = $L::after_execute( array( 'ok' => false, 'error' => '確認した取り込み内容を再現できませんでした' ), $imp );
+$ok = $L::after_execute( array( 'ok' => true, 'action' => 'insert', 'post_id' => 1 ), $imp, '100' );
+check( 'imported' === $ok['result'] && $imp['key'] . ':100' === $ok['key'], 'after_execute: 成功 → 取り込みました（書き込みごとの目印）' );
+$ok2 = $L::after_execute( array( 'ok' => true, 'action' => 'insert', 'post_id' => 1 ), $imp, '200' );
+check( $L::should_notify( $ok2, $L::mark_notified( array(), $ok['key'] ) ), 'after_execute: 同じ内容をもう一度書き込んだときも知らせる（作り直し→戻し→作り直し）' );
+$failed_r = $L::after_execute( array( 'ok' => false, 'error' => '確認した取り込み内容を再現できませんでした' ), $imp, '100' );
 check( 'error' === $failed_r['result'] && 0 === strpos( (string) $failed_r['key'], 'error:execute:' ), 'after_execute: 書き込む前に止まった → エラー（次の確認でやり直し、続いたら知らせる）' );
-$failed_w = $L::after_execute( array( 'ok' => false, 'error' => '保存後に、取り込んだ週以外の部分が変わっていました', 'written' => true, 'restored' => true ), $imp );
+$failed_w = $L::after_execute( array( 'ok' => false, 'error' => '保存後に、取り込んだ週以外の部分が変わっていました', 'written' => true, 'restored' => true ), $imp, '100' );
 check( 'failed' === $failed_w['result'] && 0 === strpos( (string) $failed_w['key'], 'failed:' ) && $L::should_notify( $failed_w, array() ), 'after_execute: 書き込んだ後に問題 → 止めました（すぐ知らせる）' );
-$nop = $L::after_execute( array( 'ok' => true, 'action' => 'noop', 'post_id' => 1 ), $imp );
+$failed_w2 = $L::after_execute( array( 'ok' => false, 'error' => '保存後に、取り込んだ週以外の部分が変わっていました', 'written' => true, 'restored' => true ), $imp, '200' );
+check( $L::should_notify( $failed_w2, $L::mark_notified( array(), $failed_w['key'] ) ), 'after_execute: 同じ失敗がもう一度起きても、そのたびに知らせる' );
+$nop = $L::after_execute( array( 'ok' => true, 'action' => 'noop', 'post_id' => 1 ), $imp, '100' );
 check( 'noop' === $nop['result'] && null === $nop['key'], 'after_execute: 実行時に同じ内容 → 変更なし（知らせない）' );
 
 // 記録・週の整理

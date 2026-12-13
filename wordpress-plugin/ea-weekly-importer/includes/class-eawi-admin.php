@@ -143,7 +143,7 @@ class EAWI_Admin {
 		}
 		echo '</tbody></table>';
 		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] ) {
-			$since = $tick ? $tick : (int) $s['updated_at'];
+			$since = max( $tick, (int) $s['updated_at'] ); // 設定し直した直後は、古い時刻で注意を出さない
 			if ( $since && time() - $since > 3 * HOUR_IN_SECONDS ) {
 				echo '<div class="notice notice-error inline"><p><strong>予約の処理が3時間以上動いていません。</strong>WordPress の予約実行は、ページの表示（キャッシュされていない表示）をきっかけに動くため、キャッシュが効いているサイトでは止まることがあります。サーバーの cron（Xserver ならサーバーパネルの「Cron設定」）から、1時間に1回以上 <code>' . esc_html( site_url( 'wp-cron.php' ) ) . '</code> を呼ぶように設定してください（導入手順書を参照）。</p></div>';
 			}
@@ -194,7 +194,7 @@ class EAWI_Admin {
 			wp_nonce_field( 'eawi_auto_run' );
 			echo '<input type="hidden" name="eawi_step" value="auto_run">';
 			submit_button( '今すぐ確認する', 'secondary', 'submit', false );
-			echo '<p class="description">予約の確認と同じ処理を、今すぐ1回行います（今の設定のとおりに、取り込み・メールも行います）。土日は次の月曜の週、平日はその週の月曜の週を確かめます。</p>';
+			echo '<p class="description">土曜0時〜月曜6時は、予約の確認と同じ処理を今すぐ1回行います（今の設定のとおりに、取り込み・メールも行います）。それ以外の時間は、その週（公開中の週）を確かめて結果をこの画面に出すだけで、記事もメールも変えません（取り込むときは上の「取り込む」を使ってください）。</p>';
 			echo '</form>';
 		}
 
@@ -223,7 +223,12 @@ class EAWI_Admin {
 			return;
 		}
 		$status = isset( $_POST['eawi_auto_create_status'] ) ? sanitize_key( wp_unslash( $_POST['eawi_auto_create_status'] ) ) : '';
-		$email  = isset( $_POST['eawi_auto_email'] ) ? sanitize_email( wp_unslash( $_POST['eawi_auto_email'] ) ) : '';
+		$raw    = isset( $_POST['eawi_auto_email'] ) && is_string( $_POST['eawi_auto_email'] ) ? trim( wp_unslash( $_POST['eawi_auto_email'] ) ) : '';
+		$email  = sanitize_email( $raw );
+		if ( '' !== $raw && ( '' === $email || ! is_email( $email ) ) ) {
+			echo '<div class="notice notice-error"><p>通知先のメールアドレスが正しくありません。保存していません。</p></div>';
+			return;
+		}
 		$res    = EAWI_Auto::save_settings( $mode, '' === $status ? 'draft' : $status, $email, get_current_user_id() );
 		if ( $res['ok'] ) {
 			echo '<div class="notice notice-success"><p>自動取り込みの設定を「' . esc_html( EAWI_Auto::mode_label( $mode ) ) . '」にしました。</p></div>';

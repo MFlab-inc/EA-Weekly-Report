@@ -43,6 +43,9 @@ add_filter(
 add_filter(
 	'pre_wp_mail',
 	function ( $return, $atts ) {
+		if ( get_option( 'eawi_test_mail_fail' ) ) {
+			return false; // メールの送信の失敗を模す
+		}
 		$mails   = get_option( 'eawi_test_mails', array() );
 		$mails[] = array( 'to' => $atts['to'], 'subject' => $atts['subject'], 'message' => $atts['message'] );
 		update_option( 'eawi_test_mails', $mails, false );

@@ -41,6 +41,7 @@ function checked( $a, $b, $echo = true ) { return (string) $a === (string) $b ? 
 function wp_nonce_field( $a ) { echo '<input type="hidden" name="_wpnonce" value="n">'; }
 function submit_button( $t, $c = '', $n = '', $w = true ) { echo '<button type="submit">' . htmlspecialchars( $t ) . '</button>'; }
 function sanitize_email( $e ) { return (string) $e; }
+function is_email( $e ) { return (bool) filter_var( $e, FILTER_VALIDATE_EMAIL ); }
 function get_option( $k, $d = false ) { return $GLOBALS['opt'][ $k ] ?? $d; }
 function site_url( $p = '' ) { return 'https://example.invalid/' . $p; }
 function wp_get_current_user() { return (object) array( 'ID' => 1, 'user_email' => 'u@example.invalid' ); }
@@ -191,6 +192,7 @@ EAWI_Auto::$locked = false;
 foreach ( array(
 	'save ok'    => array( array( 'ok' => true ), array( 'eawi_auto_mode' => 'notify', 'eawi_auto_create_status' => 'draft', 'eawi_auto_email' => '' ) ),
 	'save error' => array( array( 'ok' => false, 'error' => 'e' ), array() ),
+	'save bad email' => array( array( 'ok' => true ), array( 'eawi_auto_mode' => 'notify', 'eawi_auto_email' => 'not an email' ) ),
 ) as $name => $c ) {
 	$GLOBALS['warn'] = array(); EAWI_Auto::$save = $c[0]; $_POST = $c[1];
 	ob_start(); $has->invoke( null ); ob_end_clean();

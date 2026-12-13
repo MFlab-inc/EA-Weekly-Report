@@ -24,6 +24,7 @@ class EAWI_Auto {
 	const OPT_IMPORTED  = 'eawi_imported';
 	const OPT_LOCK      = 'eawi_auto_lock';
 	const OPT_TICK      = 'eawi_auto_tick'; // 予約の処理が最後に動いた時刻（動いていないことに気づくため）
+	const OPT_MOVED     = 'eawi_auto_moved'; // サイトのアドレスが違うため止めていることを知らせた「サイト|週」
 	const LOCK_STALE    = 600; // 秒。これより古いロックは、途中で止まった実行の残りとみなす
 	const KEEP_WEEKS    = 8;
 	const KEEP_IMPORTED = 16;
@@ -198,7 +199,10 @@ class EAWI_Auto {
 	/**
 	 * 確認して、必要なら取り込む・知らせる。
 	 *
-	 * @param string $context cron（予約実行。土曜0時〜月曜6時の外では何もしない）| manual（管理画面の「今すぐ確認する」。時間帯を問わない）。
+	 * @param string $context cron（予約実行）| manual（管理画面の「今すぐ確認する」）。
+	 *                        予約実行は、土曜0時〜月曜6時だけ取り込み、それ以外の時間は期限と作り直しの確認だけを行う。
+	 *                        「今すぐ確認する」は、土曜0時〜月曜6時は予約実行と同じ。それ以外の時間（公開中の週）は、
+	 *                        確かめて画面に出すだけで、記事もメールも変えない。
 	 * @return array{result:string, week?:string, message:string, notified?:bool}
 	 */
 	public static function run( $context ) {
@@ -206,20 +210,19 @@ class EAWI_Auto {
 		if ( EAWI_Auto_Logic::MODE_OFF === $s['mode'] ) {
 			return array( 'result' => 'skipped', 'message' => '自動取り込みは OFF です' );
 		}
+		$now  = self::now();
+		$week = EAWI_Auto_Logic::target_week( $now );
 		if ( self::site_moved( $s ) ) {
 			$out = array( 'result' => 'skipped', 'message' => sprintf( 'このサイト（%s）が、自動取り込みを設定したとき（%s）と違うため、何もしません（複製したサイトでは動かさない）。このサイトで使うときは、設定を保存し直してください', self::site_key(), $s['site'] ) );
 			self::log( $out + array( 'context' => $context ) ); // 同じ記録が続くときは1行にまとめて回数を数える
+			if ( 'cron' === $context ) {
+				self::notify_site_moved( $s, $week );
+			}
 			return $out;
 		}
-		$now  = self::now();
-		$week = EAWI_Auto_Logic::target_week( $now );
-		if ( 'cron' === $context && ! EAWI_Auto_Logic::in_window( $now ) ) {
-			// 時間帯の外: GitHub には取りに行かない。日曜18時〜月曜6時に予約の処理が1回も動かなかったときのため、
-			// この週（月〜金はその週の月曜）が記事に入っているかだけを確かめ、入っていなければ1回だけ知らせる
-			self::deadline_check_outside_window( $s, $now, $week );
-			// 月曜6時〜金曜: この週の週報が後から作り直されていないかを3時間に1回だけ確かめ、作り直されていればメールで知らせる
-			// （公開中の週の記事は自動では書き換えない）
-			self::correction_check_outside_window( $s, $now, $week );
+		$in_window = EAWI_Auto_Logic::in_window( $now );
+		if ( 'cron' === $context && ! $in_window ) {
+			self::outside_window( $s, $now, $week );
 			return array( 'result' => 'skipped', 'message' => '確認する時間帯（土曜0時〜月曜6時）の外です' );
 		}
 		if ( ! self::lock() ) {
@@ -229,7 +232,9 @@ class EAWI_Auto {
 		}
 		$prev_user = get_current_user_id();
 		try {
-			return self::run_locked( $s, $now, $week, $context );
+			self::housekeeping( $s, $context );
+			// 時間帯の外の「今すぐ確認する」は、確かめるだけ（公開中の週の記事は自動では書き換えない）
+			return self::run_locked( $s, $now, $week, $context, ! $in_window );
 		} finally {
 			if ( get_current_user_id() !== $prev_user ) {
 				wp_set_current_user( $prev_user );
@@ -238,15 +243,18 @@ class EAWI_Auto {
 		}
 	}
 
-	private static function run_locked( array $s, DateTimeImmutable $now, $week, $context ) {
+	/**
+	 * @param bool $check_only 確かめるだけ（記事に書き込まず、メールも送らない）。
+	 */
+	private static function run_locked( array $s, DateTimeImmutable $now, $week, $context, $check_only ) {
 		$prep        = null;
 		$res         = null;
 		$guard       = null;
 		$prev_record = null;
-		// 前回の確認が途中で止まっていないか（サーバーの時間制限など）。今回の開始も記録しておく
-		$states      = self::states();
-		$ws0         = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
-		$interrupted = isset( $ws0['running_since'] ) ? (int) $ws0['running_since'] : 0;
+		$mode        = $check_only ? EAWI_Auto_Logic::MODE_NOTIFY : $s['mode'];
+		// 今回の開始を記録しておく（途中で止まったら、次の確認で知らせる。housekeeping）
+		$states               = self::states_fresh();
+		$ws0                  = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
 		$ws0['running_since'] = time();
 		$states[ $week ]      = $ws0;
 		update_option( self::OPT_STATE, $states, false );
@@ -262,18 +270,18 @@ class EAWI_Auto {
 			if ( ! empty( $prep['importable'] ) ) {
 				$guard = self::guard_for( $week, $prep );
 			}
-			$c      = EAWI_Auto_Logic::classify( $prep, $s['mode'], $guard );
+			$c      = EAWI_Auto_Logic::classify( $prep, $mode, $guard );
 			$halted = self::halted( $week );
 			if ( $c['execute'] && null !== $halted ) {
-				$c = array( 'result' => EAWI_Auto_Logic::R_HALTED, 'execute' => false, 'key' => 'halted:' . md5( $halted ), 'message' => '前回の自動取り込みで、記事に書き込んだ後に問題が見つかったため、この週の自動の書き込みを止めています（' . $halted . '）。記事を確かめてから、管理画面の「取り込む」で手で取り込むと、自動の取り込みも再開します' );
+				$c = array( 'result' => EAWI_Auto_Logic::R_HALTED, 'execute' => false, 'key' => 'halted:' . $halted['at'], 'message' => '前回の自動取り込みで、記事に書き込んだ後に問題が見つかったため、この週の自動の書き込みを止めています（' . $halted['message'] . '）。記事を確かめてから、管理画面の「取り込む」で手で取り込むと、自動の取り込みも再開します' );
 			}
 			$editor = ( $c['execute'] && isset( $prep['target']['post_id'] ) ) ? self::editing_user( (int) $prep['target']['post_id'] ) : 0;
 			if ( $editor ) {
 				// 編集画面で開いたままの月号に書き込むと、その画面で「更新」したときに取り込みが消えるため、今回は見送る。
 				// 3回続いたら（開いたままの画面がある）1回だけ知らせる
-				$eu      = get_userdata( $editor );
-				$streak  = ( isset( $ws0['editing_count'] ) ? (int) $ws0['editing_count'] : 0 ) + 1;
-				$c       = array( 'result' => EAWI_Auto_Logic::R_EDITING, 'execute' => false, 'key' => $streak >= 3 ? 'editing:' . $week : null, 'message' => sprintf( 'この月号の編集画面を%sが開いているため、今回は取り込みませんでした（次の確認で取り込みます。開いたままの編集画面があれば閉じてください）', $eu ? '「' . $eu->display_name . '」' : sprintf( 'ユーザー（ID %d）', $editor ) ) );
+				$eu     = get_userdata( $editor );
+				$streak = ( isset( $ws0['editing_count'] ) ? (int) $ws0['editing_count'] : 0 ) + 1;
+				$c      = array( 'result' => EAWI_Auto_Logic::R_EDITING, 'execute' => false, 'key' => $streak >= 3 ? 'editing:' . $week : null, 'message' => sprintf( 'この月号の編集画面を%sが開いているため、今回は取り込みませんでした（次の確認で取り込みます。開いたままの編集画面があれば閉じてください）', $eu ? '「' . $eu->display_name . '」' : sprintf( 'ユーザー（ID %d）', $editor ) ) );
 			}
 			if ( $c['execute'] ) {
 				$records     = self::imported();
@@ -284,7 +292,7 @@ class EAWI_Auto {
 					$status = 'draft';
 				}
 				$res = EAWI_Importer::execute( $prep, $status, 'auto' );
-				$c   = EAWI_Auto_Logic::after_execute( $res, $c );
+				$c   = EAWI_Auto_Logic::after_execute( $res, $c, (string) time() );
 				if ( EAWI_Auto_Logic::R_FAILED === $c['result'] ) {
 					self::set_halted( $week, $c['message'] );
 				}
@@ -293,8 +301,11 @@ class EAWI_Auto {
 				self::remember_import( $week, (int) $prep['target']['post_id'], (string) $prep['html_sha256'], 'check', isset( $prep['ledger'] ) ? $prep['ledger'] : null );
 			}
 		}
+		if ( $check_only && EAWI_Auto_Logic::R_WOULD === $c['result'] ) {
+			$c['message'] .= '（平日のため確かめただけです。記事は変えていません。取り込むときは、上の「取り込む」を使ってください）';
+		}
 
-		$states = self::states();
+		$states = self::states_fresh();
 		$ws     = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
 		$ws     = EAWI_Auto_Logic::update_week_state( $ws, $c, $now->getTimestamp() );
 		unset( $ws['running_since'] );
@@ -303,39 +314,36 @@ class EAWI_Auto {
 		} else {
 			unset( $ws['editing_count'] );
 		}
+		if ( ! $check_only && is_array( $prep ) && ! empty( $prep['ok'] ) && isset( $prep['html_sha256'] ) ) {
+			// 土曜0時〜月曜6時に最後に見た週報（平日の作り直しの確認で、それより新しい版だけを知らせるため）
+			$ws['last_sha'] = (string) $prep['html_sha256'];
+		}
 		if ( 'cron' === $context ) {
 			// 土曜0時〜月曜6時（54時間）のうち、予約の処理が動いた時間（管理画面で「動いた回数」を出す）
-			$hours              = isset( $ws['tick_hours'] ) && is_array( $ws['tick_hours'] ) ? $ws['tick_hours'] : array();
-			$hours[]            = $now->format( 'YmdH' );
-			$ws['tick_hours']   = array_slice( array_values( array_unique( $hours ) ), -60 );
+			$hours            = isset( $ws['tick_hours'] ) && is_array( $ws['tick_hours'] ) ? $ws['tick_hours'] : array();
+			$hours[]          = $now->format( 'YmdH' );
+			$ws['tick_hours'] = array_slice( array_values( array_unique( $hours ) ), -60 );
 		}
-		if ( $interrupted ) {
-			$note = sprintf( '前回の確認（%s 開始）が途中で止まっていました（サーバーの時間制限などの可能性）。記事が正しいかを確かめてください', wp_date( 'n/j H:i', $interrupted, EAWI_Auto_Logic::tz() ) );
-			self::log( array( 'week' => $week, 'result' => 'interrupted', 'message' => $note, 'context' => $context ) );
-			$ic = array( 'result' => 'interrupted', 'execute' => false, 'key' => 'interrupted:' . $interrupted, 'message' => $note );
-			if ( EAWI_Auto_Logic::should_notify( $ic, $ws ) && self::mail( sprintf( '[EA週報 自動取り込み] %s週：前回の確認が途中で止まりました', self::week_short( $week ) ), self::body( $week, $ic, null, null, $s ), $s['email'] ) ) {
-				$ws = EAWI_Auto_Logic::mark_notified( $ws, $ic['key'] );
-			}
-		}
-		$notify = EAWI_Auto_Logic::should_notify( $c, $ws );
 		$sent   = false;
 		$mail_e = '';
-		if ( $notify ) {
+		if ( ! $check_only && EAWI_Auto_Logic::should_notify( $c, $ws ) ) {
 			try {
-				$sent = self::mail( self::subject( $week, $c, $res ), self::body( $week, $c, $prep, $res, $s, isset( $prev_record ) ? $prev_record : null ), $s['email'] );
+				$subject = self::subject( $week, $c, $res );
+				$body    = self::body( $week, $c, $prep, $res, $s, $prev_record );
 			} catch ( Throwable $e ) {
-				self::$mail_error = 'メールの作成中にエラー: ' . $e->getMessage();
-				$sent             = false;
+				$subject = sprintf( '[EA週報 自動取り込み] %s週：%s', self::week_short( $week ), EAWI_Auto_Logic::result_label( $c['result'] ) );
+				$body    = $c['message'] . "\n（メールの本文を作る途中でエラーになりました: " . $e->getMessage() . '）';
 			}
-			if ( $sent ) {
-				$ws = EAWI_Auto_Logic::mark_notified( $ws, $c['key'] );
-			} else {
-				// 送れなかった知らせは「送った」にしない（次の確認でもう一度送る）
-				$mail_e = '（メールを送れませんでした' . ( '' !== self::$mail_error ? ': ' . self::$mail_error : '' ) . '）';
+			$sent = self::notify( $ws, $c['key'], $subject, $body, $s );
+			if ( ! $sent ) {
+				// 送れなかった知らせは、次の確認でもう一度送る（housekeeping）
+				$mail_e = '（メールを送れませんでした' . ( '' !== self::$mail_error ? ': ' . self::$mail_error : '' ) . '。次の確認でもう一度送ります）';
 			}
 		}
 		// 期限（日曜18時）を過ぎてもまだ記事に入っていない（記事そのもので判断する）
-		$ws = self::deadline_alert( $s, $now, $week, $ws, $c, $context );
+		if ( ! $check_only ) {
+			$ws = self::deadline_alert( $s, $now, $week, $ws, $c, $context );
+		}
 		$states[ $week ] = $ws;
 		update_option( self::OPT_STATE, EAWI_Auto_Logic::prune_weeks( $states, self::KEEP_WEEKS ), false );
 
@@ -356,6 +364,120 @@ class EAWI_Auto {
 			'message'  => $c['message'] . $mail_e,
 			'notified' => $sent,
 		);
+	}
+
+	/**
+	 * 知らせる。送れたら「送った」に記録し、送れなければ週の記録に残して、次の確認でもう一度送る（housekeeping）。
+	 * $ws（週の記録）を書き換える。
+	 */
+	private static function notify( array &$ws, $key, $subject, $body, array $s ) {
+		$sent = isset( $ws['notified'] ) && is_array( $ws['notified'] ) ? $ws['notified'] : array();
+		if ( in_array( (string) $key, $sent, true ) ) {
+			return false;
+		}
+		if ( self::mail( $subject, $body, $s['email'] ) ) {
+			$ws = EAWI_Auto_Logic::mark_notified( $ws, $key );
+			unset( $ws['pending'][ $key ] );
+			return true;
+		}
+		$pending         = isset( $ws['pending'] ) && is_array( $ws['pending'] ) ? $ws['pending'] : array();
+		$pending[ $key ] = array( 'subject' => (string) $subject, 'body' => (string) $body, 'at' => time() );
+		$ws['pending']   = array_slice( $pending, -10, null, true );
+		return false;
+	}
+
+	/**
+	 * ロックを取った後に毎回行う後片付け:
+	 * - 途中で止まった確認（running_since が残っている）を知らせる
+	 * - 前に送れなかった知らせを、もう一度送る
+	 */
+	private static function housekeeping( array $s, $context ) {
+		$states  = self::states_fresh();
+		$changed = false;
+		foreach ( $states as $w => $ws ) {
+			if ( ! is_array( $ws ) ) {
+				continue;
+			}
+			if ( ! empty( $ws['running_since'] ) ) {
+				$since = (int) $ws['running_since'];
+				unset( $ws['running_since'] );
+				$note = sprintf( '前回の確認（%s 開始）が途中で止まっていました（サーバーの時間制限などの可能性）。記事が正しいかを確かめてください', wp_date( 'n/j H:i', $since, EAWI_Auto_Logic::tz() ) );
+				$ic   = array( 'result' => 'interrupted', 'execute' => false, 'key' => 'interrupted:' . $since, 'message' => $note );
+				$ok   = self::notify( $ws, $ic['key'], sprintf( '[EA週報 自動取り込み] %s週：前回の確認が途中で止まりました', self::week_short( $w ) ), self::body( $w, $ic, null, null, $s ), $s );
+				self::log( array( 'week' => $w, 'result' => 'interrupted', 'message' => $note . ( $ok ? '' : '（メールを送れませんでした。次の確認でもう一度送ります）' ), 'notified' => $ok, 'context' => $context ) );
+				$changed = true;
+			}
+			if ( ! empty( $ws['pending'] ) && is_array( $ws['pending'] ) ) {
+				foreach ( $ws['pending'] as $key => $p ) {
+					$key = (string) $key;
+					$done = isset( $ws['notified'] ) && is_array( $ws['notified'] ) && in_array( $key, $ws['notified'], true );
+					if ( ! $done && self::mail( (string) $p['subject'], (string) $p['body'], $s['email'] ) ) {
+						$ws = EAWI_Auto_Logic::mark_notified( $ws, $key );
+						self::log( array( 'week' => $w, 'result' => 'resent', 'message' => '前に送れなかった知らせを送りました: ' . $p['subject'], 'notified' => true, 'context' => $context ) );
+						$done = true;
+					}
+					if ( $done ) {
+						unset( $ws['pending'][ $key ] );
+					}
+				}
+				$changed = true;
+			}
+			$states[ $w ] = $ws;
+		}
+		if ( $changed ) {
+			update_option( self::OPT_STATE, $states, false );
+		}
+	}
+
+	/**
+	 * 時間帯の外の予約の処理（月曜6時〜金曜）。記事には書き込まない。
+	 * - 後片付け（途中で止まった確認・送れなかった知らせ）
+	 * - 期限の知らせ: 日曜18時〜月曜6時に予約の処理が1回も動かなかったときのため、この週が記事に入っているかを確かめる（記事を読むだけ）
+	 * - 作り直しの確認: この週の週報が、土日に見た版より後に作り直されていないかを3時間に1回だけ確かめ、作り直されていれば知らせる
+	 */
+	private static function outside_window( array $s, DateTimeImmutable $now, $week ) {
+		if ( ! self::lock() ) {
+			return;
+		}
+		$prev_user = get_current_user_id();
+		try {
+			self::housekeeping( $s, 'cron' );
+			$states = self::states_fresh();
+			$ws     = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
+			$ws     = self::deadline_alert( $s, $now, $week, $ws, null, 'cron' );
+			$ws     = self::correction_check( $s, $now, $week, $ws );
+			$states = self::states_fresh();
+			$states[ $week ] = $ws;
+			update_option( self::OPT_STATE, EAWI_Auto_Logic::prune_weeks( $states, self::KEEP_WEEKS ), false );
+		} finally {
+			if ( get_current_user_id() !== $prev_user ) {
+				wp_set_current_user( $prev_user );
+			}
+			self::unlock();
+		}
+	}
+
+	/** サイトのアドレスが設定したときと違うため止めていることを、1週に1回だけ知らせる */
+	private static function notify_site_moved( array $s, $week ) {
+		$mark = self::site_key() . '|' . $week;
+		if ( get_option( self::OPT_MOVED ) === $mark ) {
+			return;
+		}
+		$body = implode(
+			"\n",
+			array(
+				'EA週報の自動取り込みからのお知らせです。',
+				'',
+				sprintf( 'このサイト（%s）のアドレスが、自動取り込みを設定したとき（%s）と違うため、自動取り込みを止めています。記事は変えていません。', self::site_key(), $s['site'] ),
+				'・サイトを複製した先（テスト環境など）なら、このままで構いません（必要なら、このサイトの管理画面で「OFF」にしてください）。',
+				'・本番のサイトのアドレスを変えた場合は、管理画面（ツール ＞ EA週報を取り込む）で、自動取り込みの設定を保存し直してください。',
+				'設定・記録: ' . admin_url( 'tools.php?page=ea-weekly-importer' ),
+				'（このメールは、EA週報 取り込みプラグインが自動で送っています。同じ知らせは1週に1回までです）',
+			)
+		);
+		if ( self::mail( '[EA週報 自動取り込み] サイトのアドレスが設定したときと違うため、止めています', $body, $s['email'] ) ) {
+			update_option( self::OPT_MOVED, $mark, false );
+		}
 	}
 
 	/** 書き込む前の確認（前回の取り込みの記録との突き合わせ） */
@@ -442,32 +564,9 @@ class EAWI_Auto {
 			return $ws;
 		}
 		$subject = sprintf( '[EA週報 自動取り込み] %s週がまだ記事に入っていません', self::week_short( $week ) );
-		if ( self::mail( $subject, self::deadline_body( $week, $why, $ws, $c, $s ), $s['email'] ) ) {
-			$ws = EAWI_Auto_Logic::mark_notified( $ws, 'deadline' );
-			self::log( array( 'week' => $week, 'result' => 'deadline', 'message' => '日曜18時を過ぎてもまだ記事に入っていないことを知らせました（' . $why . '）', 'notified' => true, 'context' => $context ) );
-		} else {
-			self::log( array( 'week' => $week, 'result' => 'deadline', 'message' => '日曜18時を過ぎてもまだ記事に入っていないことを知らせようとしましたが、メールを送れませんでした' . ( '' !== self::$mail_error ? '（' . self::$mail_error . '）' : '' ), 'context' => $context ) );
-		}
+		$sent    = self::notify( $ws, 'deadline', $subject, self::deadline_body( $week, $why, $ws, $c, $s ), $s );
+		self::log( array( 'week' => $week, 'result' => 'deadline', 'message' => $sent ? '日曜18時を過ぎてもまだ記事に入っていないことを知らせました（' . $why . '）' : '日曜18時を過ぎてもまだ記事に入っていないことを知らせようとしましたが、メールを送れませんでした（次の確認でもう一度送ります）', 'notified' => $sent, 'context' => $context ) );
 		return $ws;
-	}
-
-	/** 時間帯の外の予約の処理で、期限の知らせだけを確かめる（1週に1回。記事を読むだけ） */
-	private static function deadline_check_outside_window( array $s, DateTimeImmutable $now, $week ) {
-		$states = self::states();
-		$ws     = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
-		$sent   = isset( $ws['notified'] ) && is_array( $ws['notified'] ) ? $ws['notified'] : array();
-		if ( in_array( 'deadline', $sent, true ) || ! EAWI_Auto_Logic::deadline_passed( $now, $week ) || ! self::lock() ) {
-			return;
-		}
-		try {
-			$states          = self::states();
-			$ws              = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
-			$ws              = self::deadline_alert( $s, $now, $week, $ws, null, 'cron' );
-			$states[ $week ] = $ws;
-			update_option( self::OPT_STATE, EAWI_Auto_Logic::prune_weeks( $states, self::KEEP_WEEKS ), false );
-		} finally {
-			self::unlock();
-		}
 	}
 
 	/** 同じ slug の月号がゴミ箱にあるか（ゴミ箱に入れると slug の後ろに __trashed が付く） */
@@ -502,66 +601,65 @@ class EAWI_Auto {
 	}
 
 	/**
-	 * 月曜6時〜金曜（時間帯の外）: この週の週報が後から作り直されていないかを確かめる（3時間に1回だけ。GitHub への取得は2件）。
-	 * 作り直されていれば1回だけ知らせる。公開中の週の記事は、自動では書き換えない（「お知らせだけ」と同じ扱い）。
+	 * 月曜6時〜金曜（時間帯の外、ロックを取った後）: この週の週報が、土日に最後に見た版（last_sha）より後に作り直されて
+	 * いないかを確かめる（3時間に1回だけ。GitHub への取得は2件）。作り直されていて、記事の中の週が前に取り込んだままなら、
+	 * 1回だけ知らせる。公開中の週の記事は、自動では書き換えない。週の記録 $ws を返す。
 	 */
-	private static function correction_check_outside_window( array $s, DateTimeImmutable $now, $week ) {
-		$states = self::states();
-		$ws     = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
-		$last   = isset( $ws['correction_checked'] ) ? (int) $ws['correction_checked'] : 0;
-		if ( $now->getTimestamp() - $last < 3 * HOUR_IN_SECONDS ) {
-			return;
+	private static function correction_check( array $s, DateTimeImmutable $now, $week, array $ws ) {
+		$last = isset( $ws['correction_checked'] ) ? (int) $ws['correction_checked'] : 0;
+		if ( abs( $now->getTimestamp() - $last ) < 3 * HOUR_IN_SECONDS ) {
+			return $ws;
 		}
 		$user = get_userdata( (int) $s['user_id'] );
-		if ( ! $user || ! user_can( $user, 'manage_options' ) || ! user_can( $user, 'unfiltered_html' ) || ! self::lock() ) {
-			return;
+		if ( ! $user || ! user_can( $user, 'manage_options' ) || ! user_can( $user, 'unfiltered_html' ) ) {
+			return $ws;
 		}
-		$prev_user = get_current_user_id();
-		try {
-			wp_set_current_user( (int) $user->ID );
-			$prep = EAWI_Importer::prepare( $week, EAWI_Importer::MODE_AUTO );
-			$c    = null;
-			if ( ! empty( $prep['ok'] ) && isset( $prep['plan']['action'] ) && 'replace' === $prep['plan']['action'] ) {
-				$guard = self::guard_for( $week, $prep );
-				if ( EAWI_Auto_Logic::GUARD_SAME_SOURCE !== $guard ) {
-					$c = array(
-						'result'  => 'corrected',
-						'execute' => false,
-						'key'     => 'corrected:' . $prep['html_sha256'],
-						'message' => '月曜6時以降に、この週の週報が作り直されています（記事の中の週と、GitHub の週報が違います）。公開中の週は自動では書き換えません。差し替えるときは、管理画面の「取り込む」で手で取り込んでください',
-					);
-				}
-			}
-			$states                             = self::states();
-			$ws                                 = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
-			$ws['correction_checked']           = $now->getTimestamp();
-			if ( $c && EAWI_Auto_Logic::should_notify( $c, $ws ) ) {
-				$sent = self::mail( sprintf( '[EA週報 自動取り込み] %s週：週報が作り直されています（差し替えは手で）', self::week_short( $week ) ), self::body( $week, $c, $prep, null, $s ), $s['email'] );
-				if ( $sent ) {
-					$ws = EAWI_Auto_Logic::mark_notified( $ws, $c['key'] );
-				}
-				self::log( array( 'week' => $week, 'result' => 'corrected', 'message' => $c['message'] . ( $sent ? '' : '（メールを送れませんでした）' ), 'notified' => $sent, 'context' => 'cron' ) );
-			}
-			$states[ $week ] = $ws;
-			update_option( self::OPT_STATE, EAWI_Auto_Logic::prune_weeks( $states, self::KEEP_WEEKS ), false );
-		} finally {
-			if ( get_current_user_id() !== $prev_user ) {
-				wp_set_current_user( $prev_user );
-			}
-			self::unlock();
+		$ws['correction_checked'] = $now->getTimestamp();
+		wp_set_current_user( (int) $user->ID );
+		$prep = EAWI_Importer::prepare( $week, EAWI_Importer::MODE_AUTO );
+		if ( empty( $prep['ok'] ) || empty( $prep['importable'] ) || ! isset( $prep['html_sha256'] ) ) {
+			return $ws; // 取得できない・取り込めない週報（HOLD 等）は、ここでは知らせない（取り込むよう勧めない）
 		}
+		$sha = (string) $prep['html_sha256'];
+		if ( ! isset( $ws['last_sha'] ) ) {
+			$ws['last_sha'] = $sha; // 土日の確認の記録が無い（設定したばかり等）→ 今の版を基準にする（知らせない）
+			return $ws;
+		}
+		if ( $sha === (string) $ws['last_sha'] ) {
+			return $ws;
+		}
+		$ws['last_sha'] = $sha;
+		$action         = isset( $prep['plan']['action'] ) ? (string) $prep['plan']['action'] : '';
+		if ( 'replace' !== $action || null !== self::halted( $week ) ) {
+			return $ws; // 記事がすでに新しい版と同じ（手で取り込んだ等）・週が無い（期限の知らせ）・止めている週は、知らせない
+		}
+		if ( EAWI_Auto_Logic::GUARD_SAME_SOURCE === self::guard_for( $week, $prep ) ) {
+			return $ws;
+		}
+		$c    = array( 'result' => 'corrected', 'execute' => false, 'key' => 'corrected:' . $sha, 'message' => '月曜6時以降に、この週の週報が作り直されました（記事の中の週と、GitHub の新しい週報が違います）。公開中の週は自動では書き換えません。差し替えるときは、管理画面の「取り込む」で手で取り込んでください' );
+		$sent = self::notify( $ws, $c['key'], sprintf( '[EA週報 自動取り込み] %s週：週報が作り直されています（差し替えは手で）', self::week_short( $week ) ), self::body( $week, $c, $prep, null, $s ), $s );
+		self::log( array( 'week' => $week, 'result' => 'corrected', 'message' => $c['message'] . ( $sent ? '' : '（メールを送れませんでした。次の確認でもう一度送ります）' ), 'notified' => $sent, 'context' => 'cron' ) );
+		return $ws;
 	}
 
-	/** この週の自動の書き込みを止めている理由（止めていなければ null） */
+	/**
+	 * この週の自動の書き込みを止めている理由（止めていなければ null）。
+	 *
+	 * @return array{message:string, at:int}|null
+	 */
 	private static function halted( $week ) {
-		$states = self::states();
-		return ( isset( $states[ $week ]['halted'] ) && '' !== (string) $states[ $week ]['halted'] ) ? (string) $states[ $week ]['halted'] : null;
+		$states = self::states_fresh();
+		if ( empty( $states[ $week ]['halted'] ) ) {
+			return null;
+		}
+		$h = $states[ $week ]['halted'];
+		return is_array( $h ) ? array( 'message' => (string) $h['message'], 'at' => (int) $h['at'] ) : array( 'message' => (string) $h, 'at' => 0 );
 	}
 
 	private static function set_halted( $week, $message ) {
-		$states                     = self::states();
-		$states[ $week ]            = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
-		$states[ $week ]['halted'] = (string) $message;
+		$states                    = self::states_fresh();
+		$states[ $week ]           = isset( $states[ $week ] ) && is_array( $states[ $week ] ) ? $states[ $week ] : array();
+		$states[ $week ]['halted'] = array( 'message' => (string) $message, 'at' => time() );
 		update_option( self::OPT_STATE, $states, false );
 	}
 
@@ -594,11 +692,21 @@ class EAWI_Auto {
 		if ( null === $saved ) {
 			return;
 		}
-		$records          = self::imported();
+		$records = self::imported();
+		$history = array();
+		if ( isset( $records[ $week ] ) && is_array( $records[ $week ] ) && (int) $records[ $week ]['post_id'] === (int) $post_id ) {
+			// それより前に保存した版（記事の中が古い版に戻ったことに気づくため。最大5件）
+			$history = isset( $records[ $week ]['history'] ) && is_array( $records[ $week ]['history'] ) ? $records[ $week ]['history'] : array();
+			if ( (string) $records[ $week ]['saved_sha'] !== $saved ) {
+				$history[] = (string) $records[ $week ]['saved_sha'];
+			}
+			$history = array_slice( array_values( array_unique( array_diff( $history, array( $saved ) ) ) ), -5 );
+		}
 		$records[ $week ] = array(
 			'post_id'    => (int) $post_id,
 			'saved_sha'  => $saved,
 			'source_sha' => (string) $source_sha,
+			'history'    => $history,
 			'at'         => time(),
 			'by'         => (string) $by,
 		);
@@ -615,7 +723,7 @@ class EAWI_Auto {
 		update_option( self::OPT_IMPORTED, EAWI_Auto_Logic::prune_weeks( $records, self::KEEP_IMPORTED ), false );
 		if ( 'manual' === $by && null !== self::halted( $week ) ) {
 			// 管理画面から手で取り込んだ → この週の自動の書き込みを再開する
-			$states = self::states();
+			$states = self::states_fresh();
 			unset( $states[ $week ]['halted'] );
 			update_option( self::OPT_STATE, $states, false );
 			self::log( array( 'week' => $week, 'result' => 'settings', 'message' => '手で取り込んだため、この週の自動の取り込みを再開しました' ) );
@@ -630,6 +738,12 @@ class EAWI_Auto {
 	public static function states() {
 		$r = get_option( self::OPT_STATE );
 		return is_array( $r ) ? $r : array();
+	}
+
+	/** データベースから読み直した週ごとの記録（ロックを取った後に、ほかの実行が書いた内容を読み落とさないため） */
+	private static function states_fresh() {
+		wp_cache_delete( self::OPT_STATE, 'options' );
+		return self::states();
 	}
 
 	public static function log_entries() {
@@ -829,7 +943,11 @@ class EAWI_Auto {
 			}
 		} elseif ( is_array( $prep ) && isset( $prep['create'] ) ) {
 			$l[] = '';
-			$l[] = sprintf( '月号: %s（slug %s）を新しく作ります（状態: %s）', $prep['create']['title'], $prep['create']['slug'], 'publish' === $s['create_status'] ? '公開' : '下書き' );
+			if ( EAWI_Auto_Logic::R_WOULD === $c['result'] ) {
+				$l[] = sprintf( '月号: %s（slug %s）を新しく作ります（自動で取り込む設定のときの状態: %s）', $prep['create']['title'], $prep['create']['slug'], 'publish' === $s['create_status'] && ! self::create_warnings( $prep ) ? '公開' : '下書き' );
+			} else {
+				$l[] = sprintf( '月号: %s（slug %s）は、まだありません', $prep['create']['title'], $prep['create']['slug'] );
+			}
 		}
 		if ( is_array( $res ) && ! empty( $res['revisions']['pre_import_id'] ) ) {
 			$l[] = sprintf( '取り込み前の内容: リビジョン（ID %d） %s', (int) $res['revisions']['pre_import_id'], admin_url( 'revision.php?revision=' . (int) $res['revisions']['pre_import_id'] ) );
