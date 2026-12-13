@@ -45,23 +45,23 @@ class EAWI_Source {
 	/**
 	 * 固定URLを取得する。
 	 *
-	 * @return array{ok:bool, body?:string, error?:string}
+	 * @return array{ok:bool, body?:string, error?:string, http_code?:int, code?:string}
 	 */
 	private static function fetch( $url, $max_bytes ) {
 		if ( 0 !== strpos( $url, EAWI_RAW_BASE ) ) {
-			return array( 'ok' => false, 'error' => '取得先が固定のパス以外になっています' );
+			return array( 'ok' => false, 'error' => '取得先が固定のパス以外になっています', 'code' => 'bad_url' );
 		}
 		$res = wp_safe_remote_get( $url, self::request_args() );
 		if ( is_wp_error( $res ) ) {
-			return array( 'ok' => false, 'error' => '取得できませんでした: ' . $res->get_error_message() );
+			return array( 'ok' => false, 'error' => '取得できませんでした: ' . $res->get_error_message(), 'code' => 'network' );
 		}
 		$code = (int) wp_remote_retrieve_response_code( $res );
 		if ( 200 !== $code ) {
-			return array( 'ok' => false, 'error' => sprintf( '取得できませんでした（HTTP %d）: %s', $code, $url ) );
+			return array( 'ok' => false, 'error' => sprintf( '取得できませんでした（HTTP %d）: %s', $code, $url ), 'http_code' => $code, 'code' => 'http_' . $code );
 		}
 		$body = (string) wp_remote_retrieve_body( $res );
 		if ( strlen( $body ) > $max_bytes ) {
-			return array( 'ok' => false, 'error' => '取得した内容が大きすぎます: ' . $url );
+			return array( 'ok' => false, 'error' => '取得した内容が大きすぎます: ' . $url, 'code' => 'too_large' );
 		}
 		return array( 'ok' => true, 'body' => $body );
 	}
@@ -69,37 +69,39 @@ class EAWI_Source {
 	/**
 	 * 週の台帳とHTMLを取得し、形・中身の確認（安全確認と、台帳とHTMLの中身が食い違っていないかの確認）までを行う。
 	 *
-	 * @return array{ok:bool, error?:string, ledger?:array, block?:string, html_sha256?:string}
+	 * @return array{ok:bool, error?:string, code?:string, not_found?:bool, ledger?:array, block?:string, html_sha256?:string}
+	 *         code は失敗の種類（ledger_http_404・ledger_network・ledger_parse・html_http_404・html_normalize・html_safety・cross_check など）。
 	 */
 	public static function load_week( $week ) {
 		if ( ! self::is_valid_week( $week ) ) {
-			return array( 'ok' => false, 'error' => '週の指定が正しくありません（月曜日の YYYY-MM-DD）' );
+			return array( 'ok' => false, 'error' => '週の指定が正しくありません（月曜日の YYYY-MM-DD）', 'code' => 'bad_week' );
 		}
 		$led = self::fetch( self::ledger_url( $week ), self::MAX_LEDGER_BYTES );
 		if ( ! $led['ok'] ) {
-			return $led;
+			// 台帳が無い（HTTP 404）＝その週の週報はまだ生成されていない（自動取り込みでは知らせない）
+			return array( 'ok' => false, 'error' => $led['error'], 'code' => 'ledger_' . $led['code'], 'not_found' => ( isset( $led['http_code'] ) && 404 === $led['http_code'] ) );
 		}
 		$summary = EAWI_Ledger::summarize( $led['body'], $week );
 		if ( ! $summary['ok'] ) {
-			return $summary;
+			return $summary + array( 'code' => 'ledger_parse' );
 		}
 		$html = self::fetch( self::html_url( $week ), self::MAX_HTML_BYTES );
 		if ( ! $html['ok'] ) {
-			return array( 'ok' => false, 'error' => $html['error'], 'ledger' => $summary );
+			return array( 'ok' => false, 'error' => $html['error'], 'code' => 'html_' . $html['code'], 'ledger' => $summary );
 		}
 		$ymd  = str_replace( '-', '', $week );
 		$norm = EAWI_Splicer::normalize_incoming( $html['body'], $ymd );
 		if ( ! $norm['ok'] ) {
-			return array( 'ok' => false, 'error' => $norm['error'], 'ledger' => $summary );
+			return array( 'ok' => false, 'error' => $norm['error'], 'code' => 'html_normalize', 'ledger' => $summary );
 		}
 		$safe = EAWI_Splicer::safety_check( $norm['block'] );
 		if ( true !== $safe ) {
-			return array( 'ok' => false, 'error' => $safe, 'ledger' => $summary );
+			return array( 'ok' => false, 'error' => $safe, 'code' => 'html_safety', 'ledger' => $summary );
 		}
 		// 台帳とHTMLの中身が食い違っていないか（GitHubの配信は2つのファイルを別々に最大5分ほどキャッシュする）
 		$cross = EAWI_Ledger::cross_check( $summary, $norm['block'] );
 		if ( ! $cross['ok'] ) {
-			return array( 'ok' => false, 'error' => $cross['error'], 'ledger' => $summary );
+			return array( 'ok' => false, 'error' => $cross['error'], 'code' => 'cross_check', 'ledger' => $summary );
 		}
 		$summary['html_star3']   = $cross['html_star3'];
 		$summary['html_windows'] = $cross['html_windows'];

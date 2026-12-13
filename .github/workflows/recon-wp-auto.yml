@@ -1,0 +1,123 @@
+# 一時の結合テスト（2026-12-13作成、しょうさん依頼: WordPress取り込みプラグインの自動取り込み 1.1.0 の動作確認）。
+# 実際のWordPress（最新版・日本語）＋実際のWP Fastest Cache（wordpress.org配布）＋MySQLで、本番サイトの投稿タイプ・
+# タクソノミーを模した環境にプラグインを入れ、raw.githubusercontent.comの実ファイルで確かめる。本番サイトには一切アクセスしない。
+# 作業用ブランチへのpushでのみ動く（PRの前に削除する）。
+name: recon-wp-auto
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio-wp-auto]
+    paths: ['.github/workflows/recon-wp-auto.yml', 'wordpress-plugin/**']
+jobs:
+  wp-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [manual, auto]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wp
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      WP: /tmp/wp
+      T: ${{ github.workspace }}/wordpress-plugin/ea-weekly-importer/tests/integration
+    steps:
+      - uses: actions/checkout@v7
+      - name: wp-cli
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -sSLo "$HOME/bin/wp" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          chmod +x "$HOME/bin/wp"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          php -v | head -1
+      - name: 週報の実ファイル（raw.githubusercontent.com）
+        run: |
+          mkdir -p /tmp/eawi-fixtures
+          for w in 20261102 20261109 20261116 20261123 20261130 20261207 20261214; do
+            curl -sSf -o /tmp/eawi-fixtures/ea-weekly-$w.html "https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/output/ea-weekly-$w.html"
+          done
+          for d in 2026-11-23 2026-12-14; do
+            curl -sSf -o /tmp/eawi-fixtures/ledger-$d.json "https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/data/ledger/$d.json"
+          done
+          ls -la /tmp/eawi-fixtures
+      - name: WordPress
+        run: |
+          mkdir -p $WP && cd $WP
+          wp core download --version=latest --locale=ja --quiet
+          wp config create --dbname=wp --dbuser=root --dbpass=root --dbhost=127.0.0.1:3306 --skip-check --quiet
+          if [ "${{ matrix.suite }}" = auto ]; then
+            # ページの表示をきっかけにした予約実行を止める（テストの順番を崩さないため。wp-cron.php を直接呼べば動く）
+            wp config set DISABLE_WP_CRON true --raw --quiet
+          fi
+          wp core install --url=http://127.0.0.1:8080 --title=EAWI-test --admin_user=admin --admin_password="$(openssl rand -hex 16)" --admin_email=admin@example.invalid --skip-email --quiet
+          wp rewrite structure '/%postname%/' --quiet
+          echo "WordPress $(wp core version)"
+          mkdir -p wp-content/mu-plugins
+          cp "$T/mu-test-env.php" wp-content/mu-plugins/
+          cp "$T/router.php" ./router.php
+          wp eval-file "$T/setup.php"
+      - name: WP Fastest Cache（実物）とEA週報取り込みプラグイン
+        run: |
+          cd $WP
+          wp plugin install wp-fastest-cache --activate --quiet
+          echo "WP Fastest Cache $(wp plugin get wp-fastest-cache --field=version)"
+          wp option update WpFastestCache '{"wpFastestCacheStatus":"on"}' --quiet
+          mkdir -p wp-content/plugins/ea-weekly-importer
+          rsync -a --exclude tests "$GITHUB_WORKSPACE/wordpress-plugin/ea-weekly-importer/" wp-content/plugins/ea-weekly-importer/
+          wp plugin activate ea-weekly-importer
+          echo "EA週報取り込み $(wp plugin get ea-weekly-importer --field=version)"
+          wp rewrite flush --quiet
+      - name: Webサーバー（php -S）と11月号のキャッシュ
+        run: |
+          cd $WP
+          nohup php -S 127.0.0.1:8080 -t $WP $WP/router.php > /tmp/php-server.log 2>&1 &
+          sleep 2
+          for i in 1 2; do curl -s -o /tmp/page.html -w "GET /report/202611/ -> %{http_code} %{size_download}B\n" http://127.0.0.1:8080/report/202611/; sleep 1; done
+          ls -la wp-content/cache/all/report/202611/ 2>&1 || true
+      - name: 結合テスト（手動の取り込み・1.0.x からの回帰）
+        if: matrix.suite == 'manual'
+        run: |
+          cd $WP
+          wp eval-file "$T/integration-test.php" --user=admin
+      - name: 自動取り込み a（設定・予約・OFF・時間帯・お知らせだけ）
+        if: matrix.suite == 'auto'
+        run: |
+          cd $WP
+          wp eval-file "$T/auto-test.php" a --user=admin
+      - name: 予約実行 1回目（wp cron event run、ログインしたユーザーなし）
+        if: matrix.suite == 'auto'
+        run: |
+          cd $WP
+          wp cron event list --fields=hook,next_run_relative,recurrence | grep eawi || true
+          wp cron event run eawi_auto_check
+      - name: 自動取り込み b（12月号の作成を確認 → 公開・時刻を 12/12 に）
+        if: matrix.suite == 'auto'
+        run: |
+          cd $WP
+          wp eval-file "$T/auto-test.php" b --user=admin
+      - name: 12月号の公開ページを開いてキャッシュを作る → 予約実行 2回目（本物の wp-cron.php）
+        if: matrix.suite == 'auto'
+        run: |
+          cd $WP
+          for i in 1 2; do curl -s -o /tmp/page.html -w "GET /report/202612/ -> %{http_code} %{size_download}B\n" http://127.0.0.1:8080/report/202612/; sleep 1; done
+          ls -la wp-content/cache/all/report/202612/
+          test -f wp-content/cache/all/report/202612/index.html
+          wp eval 'wp_clear_scheduled_hook( "eawi_auto_check" ); wp_schedule_event( time() - 5, "hourly", "eawi_auto_check" ); echo "due: " . wp_next_scheduled( "eawi_auto_check" ) . " now: " . time() . "\n";'
+          curl -s -o /dev/null -w "GET /wp-cron.php -> %{http_code} %{time_total}s\n" http://127.0.0.1:8080/wp-cron.php
+          sleep 2
+          ls -la wp-content/cache/all/report/202612/ 2>&1 || true
+      - name: 自動取り込み c（追加・キャッシュ・作り直し・手直し・HOLD・権限・ロック・期限・管理画面・削除）
+        if: matrix.suite == 'auto'
+        run: |
+          cd $WP
+          wp eval-file "$T/auto-test.php" c --user=admin
+      - name: サーバーのログ
+        if: always()
+        run: tail -40 /tmp/php-server.log || true

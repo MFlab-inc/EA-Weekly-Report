@@ -76,3 +76,32 @@ test('wp-importer: 管理画面の確認画面・結果画面を、どの分岐�
   assert.match(r.stdout, /rendered=(\d+) with_warnings=0/);
   assert.ok(Number(r.stdout.match(/rendered=(\d+)/)[1]) >= 15);
 });
+
+test('wp-importer: 自動取り込みが確認する週は、土日に週報の生成（getTargetWeek）が作る週と一致する（1年分・1時間ごと）', { skip: !hasPhp && 'php が無い' }, () => {
+  const { getTargetWeek } = require('../scripts/lib/dates.js');
+  const stamps = [];
+  // 2026-12-05（土）0時（日本時間）から1年分、1時間ごと
+  const start = Date.parse('2026-12-04T15:00:00Z');
+  for (let h = 0; h < 24 * 7 * 53; h++) stamps.push(new Date(start + h * 3600 * 1000).toISOString());
+  const php = {};
+  for (let i = 0; i < stamps.length; i += 2000) {
+    Object.assign(php, JSON.parse(execFileSync('php', [join(PLUGIN, 'tests', 'print-target-weeks.php'), ...stamps.slice(i, i + 2000)], { encoding: 'utf8' })));
+  }
+  let weekend = 0;
+  for (const ts of stamps) {
+    const jst = new Date(Date.parse(ts) + 9 * 3600 * 1000);
+    const dow = jst.getUTCDay(); // 0=日 6=土
+    const hour = jst.getUTCHours();
+    const inWindow = dow === 6 || dow === 0 || (dow === 1 && hour < 6);
+    assert.equal(php[ts].in_window, inWindow, `in_window ${ts}`);
+    if (dow === 6 || dow === 0) {
+      weekend++;
+      assert.equal(php[ts].week, getTargetWeek(new Date(ts)).targetWeekStart, `土日の確認する週 ${ts}`);
+    }
+    if (dow === 1 && hour < 6) {
+      // 月曜の朝は、前日（日曜）に生成された週＝その日の月曜
+      assert.equal(php[ts].week, getTargetWeek(new Date(Date.parse(ts) - 24 * 3600 * 1000)).targetWeekStart, `月曜朝の確認する週 ${ts}`);
+    }
+  }
+  assert.ok(weekend > 2000);
+});
