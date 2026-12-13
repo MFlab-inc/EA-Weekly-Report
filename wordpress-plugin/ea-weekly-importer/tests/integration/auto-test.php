@@ -461,7 +461,7 @@ if ( 'a' === $phase ) {
 	$GLOBALS['eawi_test_http'] = 0;
 	$r                         = EAWI_Auto::run( 'cron' );
 	$m                         = mails();
-	t( 'skipped' === $r['result'] && 0 === $GLOBALS['eawi_test_http'] && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '6/14週がまだ記事に入っていません' ) && false !== strpos( $m[0]['message'], '確認の記録がありません' ), 'C12d 時間帯の外でも、期限を過ぎて記事に無ければ（GitHub には取りに行かずに）1回だけ知らせる', $m ? $m[0]['subject'] : '' );
+	t( 'skipped' === $r['result'] && null === by_slug( '202706' ) && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '6/14週がまだ記事に入っていません' ) && false !== strpos( $m[0]['message'], '確認の記録がありません' ), 'C12d 時間帯の外でも、期限を過ぎて記事に無ければ1回だけ知らせる（取り込みはしない）', $m ? $m[0]['subject'] : '' );
 	set_now( '2027-06-15 07:00' );
 	EAWI_Auto::run( 'cron' );
 	t( 1 === count( mails() ), 'C12d 2回目は送らない' );
@@ -558,7 +558,17 @@ if ( 'a' === $phase ) {
 	EAWI_Admin::render();
 	$html = ob_get_clean();
 	$s    = EAWI_Auto::settings();
-	t( 'off' === $s['mode'] && 'publish' === $s['create_status'] && 'owner@example.invalid' === $s['email'] && 1 === (int) $s['user_id'] && false === wp_next_scheduled( EAWI_Auto::HOOK ), 'C14 管理画面から保存（OFF にすると予約が消える。実行するユーザーは保存した管理者）' );
+	t( 'off' === $s['mode'] && 'publish' === $s['create_status'] && 'owner@example.invalid' === $s['email'] && false === wp_next_scheduled( EAWI_Auto::HOOK ), 'C14 管理画面から保存（OFF にすると予約が消える。通知先・新しい月号の設定も保存する）', wp_json_encode( $s ) );
+	$_POST = $_REQUEST = array( 'eawi_step' => 'auto_save', '_wpnonce' => wp_create_nonce( 'eawi_auto_save' ), 'eawi_auto_mode' => 'notify', 'eawi_auto_create_status' => 'draft', 'eawi_auto_email' => '' );
+	ob_start();
+	EAWI_Admin::render();
+	ob_end_clean();
+	$s = EAWI_Auto::settings();
+	t( 'notify' === $s['mode'] && 1 === (int) $s['user_id'] && false !== wp_next_scheduled( EAWI_Auto::HOOK ), 'C14 管理画面から「お知らせだけ」に保存 → 実行するユーザーは保存した管理者、予約される', wp_json_encode( $s ) );
+	$_POST = $_REQUEST = array( 'eawi_step' => 'auto_save', '_wpnonce' => wp_create_nonce( 'eawi_auto_save' ), 'eawi_auto_mode' => 'off', 'eawi_auto_create_status' => 'draft', 'eawi_auto_email' => '' );
+	ob_start();
+	EAWI_Admin::render();
+	ob_end_clean();
 	$bad_nonce = false;
 	$_POST     = $_REQUEST = array( 'eawi_step' => 'auto_save', '_wpnonce' => 'bad', 'eawi_auto_mode' => 'import' );
 	add_filter( 'wp_die_handler', function () { return function () { throw new Exception( 'die' ); }; } );

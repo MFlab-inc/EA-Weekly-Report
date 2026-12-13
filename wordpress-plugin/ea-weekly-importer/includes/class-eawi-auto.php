@@ -79,8 +79,16 @@ class EAWI_Auto {
 			if ( ! $user || ! user_can( $user, 'manage_options' ) ) {
 				return array( 'ok' => false, 'error' => 'このユーザーには、自動取り込みを設定する権限（管理者）がありません' );
 			}
-			$cur               = self::settings();
-			$cur['mode']       = EAWI_Auto_Logic::MODE_OFF;
+			$cur                  = self::settings();
+			$cur['mode']          = EAWI_Auto_Logic::MODE_OFF;
+			$cur['create_status'] = $create_status;
+			$email                = trim( (string) $email );
+			if ( '' !== $email ) {
+				if ( ! is_email( $email ) ) {
+					return array( 'ok' => false, 'error' => '通知先のメールアドレスが正しくありません' );
+				}
+				$cur['email'] = $email;
+			}
 			$cur['updated_at'] = time();
 			$cur['updated_by'] = (int) $user->ID;
 			update_option( self::OPT_SETTINGS, $cur );
