@@ -132,6 +132,10 @@ class EAWI_Admin {
 			if ( is_array( $ws ) && isset( $ws['last_check'] ) ) {
 				self::row( '最後の確認', sprintf( '%s　%s週：%s', wp_date( 'Y/n/j H:i', (int) $ws['last_check'], $tz ), EAWI_Auto::week_short( $week ), EAWI_Auto_Logic::result_label( isset( $ws['last_result'] ) ? $ws['last_result'] : '' ) ) );
 			}
+			if ( is_array( $ws ) && isset( $ws['tick_hours'] ) && is_array( $ws['tick_hours'] ) ) {
+				$n = count( $ws['tick_hours'] );
+				self::row( '予約の処理が動いた回数', sprintf( '%s週の確認期間（土曜0時〜月曜6時の54時間）のうち %d 時間（1時間に1回動けば54）', EAWI_Auto::week_short( $week ), $n ) );
+			}
 		}
 		$tick = (int) get_option( EAWI_Auto::OPT_TICK );
 		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] ) {
@@ -213,14 +217,14 @@ class EAWI_Admin {
 	}
 
 	private static function handle_auto_save() {
-		if ( ! current_user_can( 'unfiltered_html' ) ) {
-			echo '<div class="notice notice-error"><p>このユーザーには「HTMLをそのまま保存する権限（unfiltered_html）」が無いため、自動取り込みを設定できません。</p></div>';
+		$mode = isset( $_POST['eawi_auto_mode'] ) ? sanitize_key( wp_unslash( $_POST['eawi_auto_mode'] ) ) : '';
+		if ( EAWI_Auto_Logic::MODE_OFF !== $mode && ! current_user_can( 'unfiltered_html' ) ) {
+			echo '<div class="notice notice-error"><p>このユーザーには「HTMLをそのまま保存する権限（unfiltered_html）」が無いため、自動取り込みを設定できません（OFF にすることはできます）。</p></div>';
 			return;
 		}
-		$mode   = isset( $_POST['eawi_auto_mode'] ) ? sanitize_key( wp_unslash( $_POST['eawi_auto_mode'] ) ) : '';
 		$status = isset( $_POST['eawi_auto_create_status'] ) ? sanitize_key( wp_unslash( $_POST['eawi_auto_create_status'] ) ) : '';
 		$email  = isset( $_POST['eawi_auto_email'] ) ? sanitize_email( wp_unslash( $_POST['eawi_auto_email'] ) ) : '';
-		$res    = EAWI_Auto::save_settings( $mode, $status, $email, get_current_user_id() );
+		$res    = EAWI_Auto::save_settings( $mode, '' === $status ? 'draft' : $status, $email, get_current_user_id() );
 		if ( $res['ok'] ) {
 			echo '<div class="notice notice-success"><p>自動取り込みの設定を「' . esc_html( EAWI_Auto::mode_label( $mode ) ) . '」にしました。</p></div>';
 		} else {

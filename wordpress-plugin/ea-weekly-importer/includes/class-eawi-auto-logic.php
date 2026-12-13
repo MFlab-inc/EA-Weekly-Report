@@ -353,6 +353,8 @@ class EAWI_Auto_Logic {
 			self::R_EDITING   => '編集中のため見送り',
 			self::R_HALTED    => '自動の取り込みを止めています',
 			'deadline'        => '期限を過ぎても入っていません',
+			'corrected'       => '週報が作り直されています（差し替えは手で）',
+			'interrupted'     => '前回の確認が途中で止まりました',
 			'skipped'         => '実行しませんでした',
 		);
 		return isset( $labels[ $result ] ) ? $labels[ $result ] : (string) $result;

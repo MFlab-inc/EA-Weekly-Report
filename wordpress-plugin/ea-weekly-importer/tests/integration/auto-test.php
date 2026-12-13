@@ -129,10 +129,19 @@ if ( 'a' === $phase ) {
 	t( ! $r1['ok'] && ! $r2['ok'] && ! $r3['ok'] && ! $r4['ok'] && 'off' === EAWI_Auto::settings()['mode'], 'A0 正しくない設定・メール・権限の無いユーザーでは保存しない' );
 	EAWI_Auto::save_settings( 'notify', 'draft', '', $uid );
 	deactivate_plugins( 'ea-weekly-importer/ea-weekly-importer.php' );
-	t( false === wp_next_scheduled( EAWI_Auto::HOOK ) && 'off' === EAWI_Auto::settings()['mode'], 'A0 プラグインを無効化 → 予約が消え、設定は OFF に戻る' );
+	t( false === wp_next_scheduled( EAWI_Auto::HOOK ) && 'notify' === EAWI_Auto::settings()['mode'], 'A0 プラグインを無効化 → 予約が消える（設定はそのまま）' );
 	activate_plugin( 'ea-weekly-importer/ea-weekly-importer.php' );
 	EAWI_Auto::ensure_schedule();
-	t( false === wp_next_scheduled( EAWI_Auto::HOOK ) && 'off' === EAWI_Auto::settings()['mode'], 'A0 有効化し直しても、設定し直すまで自動では動かない' );
+	t( false !== wp_next_scheduled( EAWI_Auto::HOOK ) && 'notify' === EAWI_Auto::settings()['mode'], 'A0 有効化し直すと、予約し直して元どおり動く' );
+	// HTMLをそのまま保存する権限が無くなっても、OFF にはできる（ほかの設定には権限が要る）
+	$deny = function ( $caps, $cap ) {
+		return 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps;
+	};
+	add_filter( 'map_meta_cap', $deny, 10, 2 );
+	$r_off = EAWI_Auto::save_settings( 'off', 'draft', '', $uid );
+	$r_on  = EAWI_Auto::save_settings( 'notify', 'draft', '', $uid );
+	remove_filter( 'map_meta_cap', $deny, 10 );
+	t( $r_off['ok'] && ! $r_on['ok'] && 'off' === EAWI_Auto::settings()['mode'] && false === wp_next_scheduled( EAWI_Auto::HOOK ), 'A0 unfiltered_html が無くても OFF にはできる（お知らせだけ・自動にはできない）' );
 	EAWI_Auto::save_settings( 'notify', 'draft', '', $uid );
 	wp_clear_scheduled_hook( EAWI_Auto::HOOK );
 	EAWI_Auto::ensure_schedule();
@@ -151,9 +160,12 @@ if ( 'a' === $phase ) {
 	$GLOBALS['eawi_test_http'] = 0;
 	$r                         = EAWI_Auto::run( 'cron' );
 	t( 'skipped' === $r['result'] && 0 === $GLOBALS['eawi_test_http'], 'A11 水曜 → 確認せずにすぐ終わる（取得しない）' );
-	set_now( '2026-12-14 06:00' );
-	$r = EAWI_Auto::run( 'cron' );
-	t( 'skipped' === $r['result'], 'A11 月曜6:00 → 時間帯の外' );
+	set_now( '2026-12-07 06:00' );
+	clear_mails();
+	$GLOBALS['eawi_test_http'] = 0;
+	$r                         = EAWI_Auto::run( 'cron' );
+	$m                         = mails();
+	t( 'skipped' === $r['result'] && 0 === $GLOBALS['eawi_test_http'] && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '12/7週がまだ記事に入っていません' ), 'A11 月曜6:00 → 時間帯の外（GitHub には取りに行かない。記事に無いので期限の知らせだけ送る）', $m ? $m[0]['subject'] : '' );
 
 	// A2 お知らせだけ（土曜 12/5 → 12/7週。12月号が無いので作ることになる）
 	set_now( '2026-12-05 10:00' );
@@ -449,6 +461,54 @@ if ( 'a' === $phase ) {
 	set_now( '2027-06-15 07:00' );
 	EAWI_Auto::run( 'cron' );
 	t( 1 === count( mails() ), 'C12d 2回目は送らない' );
+
+	// C12e 月曜6時〜金曜: この週の週報が作り直されたら、記事は書き換えずに1回だけ知らせる（3時間に1回だけ確かめる）
+	$before = fresh( $dec->ID )->post_content;
+	update_option( 'eawi_test_html_patch', array( 'week' => '2026-12-14', 'from' => '作成日：', 'to' => '作成日（水曜の作り直し）：' ) );
+	set_now( '2026-12-16 10:00' );
+	clear_mails();
+	$GLOBALS['eawi_test_http'] = 0;
+	$r                         = EAWI_Auto::run( 'cron' );
+	$m                         = mails();
+	t( 'skipped' === $r['result'] && $GLOBALS['eawi_test_http'] > 0 && fresh( $dec->ID )->post_content === $before && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '週報が作り直されています' ), 'C12e 平日に週報が作り直された → 記事は変えず、メールで知らせた', $m ? $m[0]['subject'] : '' );
+	set_now( '2026-12-16 12:00' );
+	$GLOBALS['eawi_test_http'] = 0;
+	EAWI_Auto::run( 'cron' );
+	t( 0 === $GLOBALS['eawi_test_http'] && 1 === count( mails() ), 'C12e 3時間以内はもう一度は確かめない' );
+	set_now( '2026-12-16 14:00' );
+	EAWI_Auto::run( 'cron' );
+	t( 1 === count( mails() ) && fresh( $dec->ID )->post_content === $before, 'C12e 同じ作り直しは1回だけ知らせる' );
+	delete_option( 'eawi_test_html_patch' );
+
+	// C12f 編集画面が開いたまま → 3回続いたら1回だけ知らせる
+	update_option( 'eawi_test_html_patch', array( 'week' => '2026-12-14', 'from' => '作成日：', 'to' => '作成日（作り直し7）：' ) );
+	set_now( '2026-12-12 11:00' );
+	update_post_meta( $dec->ID, '_edit_lock', time() . ':' . $u->ID );
+	clear_mails();
+	EAWI_Auto::run( 'cron' );
+	EAWI_Auto::run( 'cron' );
+	t( ! mails(), 'C12f 編集中が2回 → まだ知らせない' );
+	$r = EAWI_Auto::run( 'cron' );
+	$m = mails();
+	t( 'editing' === $r['result'] && 1 === count( $m ) && false !== strpos( $m[0]['message'], '自動取り込み担当' ), 'C12f 3回続いた → 1回だけ知らせる（ユーザーの表示名つき）', wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+	EAWI_Auto::run( 'cron' );
+	t( 1 === count( mails() ), 'C12f 4回目は送らない' );
+	delete_post_meta( $dec->ID, '_edit_lock' );
+	$r = EAWI_Auto::run( 'cron' );
+	t( 'imported' === $r['result'], 'C12f 編集画面を閉じたら取り込む', wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+	delete_option( 'eawi_test_html_patch' );
+
+	// C12g 前回の確認が途中で止まっていた（サーバーの時間制限など）→ 1回だけ知らせる
+	$st                                = EAWI_Auto::states();
+	$st['2026-12-14']['running_since'] = time() - 3600;
+	update_option( EAWI_Auto::OPT_STATE, $st, false );
+	clear_mails();
+	$r  = EAWI_Auto::run( 'cron' );
+	$m  = mails();
+	$sj = array_map( function ( $x ) { return $x['subject']; }, $m );
+	t( in_array( '[EA週報 自動取り込み] 12/14週：前回の確認が途中で止まりました', $sj, true ), 'C12g 途中で止まった確認があれば知らせる', implode( ' / ', $sj ) );
+	$st = EAWI_Auto::states();
+	t( ! isset( $st['2026-12-14']['running_since'] ) && ! empty( $st['2026-12-14']['tick_hours'] ), 'C12g 確認が終われば「実行中」の印は消える。予約の処理が動いた時間を記録している' );
 
 	// C13 「今すぐ確認する」は時間帯の外でも確認する（水曜 → その週の月曜）
 	set_now( '2026-12-16 12:00' );
