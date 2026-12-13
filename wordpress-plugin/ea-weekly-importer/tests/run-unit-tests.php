@@ -7,6 +7,7 @@
 define( 'EAWI_STANDALONE', true );
 require __DIR__ . '/../includes/class-eawi-splicer.php';
 require __DIR__ . '/../includes/class-eawi-ledger.php';
+require __DIR__ . '/../includes/class-eawi-auto-logic.php';
 
 $root = isset( $argv[1] ) ? rtrim( $argv[1], '/' ) : realpath( __DIR__ . '/../../..' );
 $fail = 0;
@@ -275,6 +276,185 @@ check( 'noop' === ( EAWI_Splicer::plan( $wrapped_div, $parts[0], '20261130', nul
 check( ! EAWI_Splicer::plan( $wrapped_div . '</div>', $b1207, '20261207', $sep )['ok'], '囲みの </div> のほかに余った </div> があれば止める' );
 $ng = EAWI_Splicer::plan( $parts[0] . "\n\n" . $parts[1], $b1207, '20261207', $sep );
 check( ! $ng['ok'] && false !== strpos( $ng['error'], 'ありません' ), '週と週の間に区切りが無ければ「ありません」と知らせて止める' );
+
+// 20) 自動取り込みの判断（EAWI_Auto_Logic）
+function wp_json_encode_safe( $v ) {
+	return json_encode( $v, JSON_UNESCAPED_UNICODE );
+}
+function jst( $s ) {
+	return new DateTimeImmutable( $s, new DateTimeZone( 'Asia/Tokyo' ) );
+}
+$L = 'EAWI_Auto_Logic';
+// 確認する時間帯: 土曜0:00〜月曜5:59（日本時間）
+foreach ( array(
+	'2026-12-11 23:59' => false, // 金
+	'2026-12-12 00:00' => true,  // 土
+	'2026-12-12 08:15' => true,
+	'2026-12-13 23:59' => true,  // 日
+	'2026-12-14 05:59' => true,  // 月
+	'2026-12-14 06:00' => false,
+	'2026-12-16 12:00' => false, // 水
+) as $t => $want ) {
+	check( $want === $L::in_window( jst( $t ) ), "in_window $t" );
+}
+check( $L::in_window( new DateTimeImmutable( '2026-12-11T15:00:00Z' ) ), 'in_window: UTCで渡しても日本時間で判断する（UTC 金15:00＝日本時間 土0:00）' );
+check( ! $L::in_window( new DateTimeImmutable( '2026-12-11T14:59:59Z' ) ), 'in_window: UTC 金14:59:59＝日本時間 金23:59:59 は外' );
+// 確認する週
+foreach ( array(
+	'2026-12-12 08:15' => '2026-12-14', // 土 → 2日後の月曜
+	'2026-12-13 23:00' => '2026-12-14', // 日 → 翌日
+	'2026-12-14 03:00' => '2026-12-14', // 月 → その日
+	'2026-12-16 12:00' => '2026-12-14', // 水 → その週の月曜
+	'2026-12-18 23:59' => '2026-12-14', // 金
+	'2026-12-19 00:00' => '2026-12-21',
+	'2026-12-26 08:15' => '2026-12-28', // 12/28週は12月号
+	'2027-01-02 08:15' => '2027-01-04', // 年をまたぐ
+	'2027-02-27 08:15' => '2027-03-01', // 月をまたぐ
+) as $t => $want ) {
+	check( $want === $L::target_week( jst( $t ) ), "target_week $t → $want" );
+}
+check( '2026-12-14' === $L::target_week( new DateTimeImmutable( '2026-12-11T15:00:00Z' ) ), 'target_week: UTCで渡しても日本時間の日付で決める' );
+// 期限（日曜18時）
+check( ! $L::deadline_passed( jst( '2026-12-20 17:59' ), '2026-12-21' ), 'deadline: 日曜17:59 はまだ' );
+check( $L::deadline_passed( jst( '2026-12-20 18:00' ), '2026-12-21' ), 'deadline: 日曜18:00 から' );
+check( $L::deadline_passed( jst( '2026-12-21 03:00' ), '2026-12-21' ), 'deadline: 月曜の朝も過ぎている' );
+check( ! $L::deadline_passed( jst( '2026-12-19 09:00' ), '2026-12-21' ), 'deadline: 土曜はまだ' );
+
+// 振り分け
+$base = array( 'ok' => true, 'importable' => true, 'html_sha256' => 'H1', 'blocking' => array(), 'plan' => array( 'action' => 'insert' ) );
+$c    = $L::classify( array( 'ok' => false, 'not_found' => true, 'error' => 'HTTP 404' ), 'import', null );
+check( 'not_found' === $c['result'] && null === $c['key'] && ! $c['execute'], 'classify: 台帳が404 → まだ無い（知らせない）' );
+$c = $L::classify( array( 'ok' => false, 'error' => '台帳と週報HTMLの掲載イベントが一致しません' ), 'import', null );
+check( 'error' === $c['result'] && 0 === strpos( (string) $c['key'], 'error:' ) && ! $c['execute'], 'classify: 取得・照合のエラー' );
+$c = $L::classify( array( 'ok' => true, 'importable' => false, 'html_sha256' => 'H1', 'blocking' => array( '台帳の判定が PUBLISH_READY ではありません（HOLD）。取り込みません' ) ), 'import', null );
+check( 'blocked' === $c['result'] && ! $c['execute'] && false !== strpos( $c['message'], 'HOLD' ), 'classify: HOLD → 取り込まない' );
+$c2 = $L::classify( array( 'ok' => true, 'importable' => false, 'html_sha256' => 'H1', 'blocking' => array( '別の理由' ) ), 'import', null );
+check( $c['key'] !== $c2['key'], 'classify: 理由が違えば別の知らせ' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'noop' ) ) + $base, 'import', null );
+check( 'noop' === $c['result'] && null === $c['key'] && ! $c['execute'], 'classify: 同じ内容 → 何もしない・知らせない' );
+foreach ( array( 'insert', 'init', 'create' ) as $a ) {
+	$c = $L::classify( array( 'plan' => array( 'action' => $a ) ) + $base, 'import', $L::GUARD_FRESH );
+	check( 'imported' === $c['result'] && $c['execute'], "classify: {$a}・自動で取り込む → 取り込む" );
+	$c = $L::classify( array( 'plan' => array( 'action' => $a ) ) + $base, 'notify', $L::GUARD_FRESH );
+	check( 'would_import' === $c['result'] && ! $c['execute'] && null !== $c['key'], "classify: {$a}・お知らせだけ → 書き込まずに知らせる" );
+	$c = $L::classify( array( 'plan' => array( 'action' => $a ) ) + $base, 'import', $L::GUARD_REMOVED );
+	check( 'manual_needed' === $c['result'] && ! $c['execute'], "classify: {$a}・前回と同じ週報が記事から消されている → 入れ直さない" );
+}
+$c = $L::classify( array( 'plan' => array( 'action' => 'replace' ) ) + $base, 'import', $L::GUARD_PRISTINE );
+check( 'imported' === $c['result'] && $c['execute'], 'classify: 差し替え・記事の中が前回のまま → 差し替える' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'replace' ) ) + $base, 'notify', $L::GUARD_PRISTINE );
+check( 'would_import' === $c['result'] && ! $c['execute'], 'classify: 差し替え・お知らせだけ → 知らせるだけ' );
+foreach ( array( $L::GUARD_CONFLICT, $L::GUARD_NO_RECORD ) as $g ) {
+	$c = $L::classify( array( 'plan' => array( 'action' => 'replace' ) ) + $base, 'import', $g );
+	check( 'manual_needed' === $c['result'] && ! $c['execute'] && null !== $c['key'], "classify: 差し替え・$g → 書き込まずに知らせる" );
+}
+$c = $L::classify( array( 'plan' => array( 'action' => 'replace' ) ) + $base, 'import', $L::GUARD_SAME_SOURCE );
+check( 'kept_hand_edit' === $c['result'] && ! $c['execute'] && null === $c['key'], 'classify: 週報は前回のまま・記事の中だけ違う → そのまま（知らせない）' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'replace' ) ) + $base, 'import', null );
+check( 'manual_needed' === $c['result'] && ! $c['execute'], 'classify: 差し替えで確認の結果が無ければ書き込まない' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'weird' ) ) + $base, 'import', null );
+check( 'blocked' === $c['result'] && ! $c['execute'], 'classify: 想定外の処理 → 取り込まない' );
+
+// 書き込む前の確認（前回の取り込みの記録との突き合わせ）
+$rec = array( 'post_id' => 7, 'saved_sha' => 'S1', 'source_sha' => 'H0' );
+check( $L::GUARD_NO_RECORD === $L::guard( 'replace', null, 'S1', 'H1', 7 ), 'guard: 記録なし' );
+check( $L::GUARD_NO_RECORD === $L::guard( 'replace', $rec, 'S1', 'H1', 8 ), 'guard: 別の記事の記録' );
+check( $L::GUARD_PRISTINE === $L::guard( 'replace', $rec, 'S1', 'H1', 7 ), 'guard: 記事の中が前回のまま・週報が新しい → 差し替えてよい' );
+check( $L::GUARD_CONFLICT === $L::guard( 'replace', $rec, 'S2', 'H1', 7 ), 'guard: 記事の中が変わり・週報も新しい → 衝突' );
+check( $L::GUARD_SAME_SOURCE === $L::guard( 'replace', $rec, 'S2', 'H0', 7 ), 'guard: 週報は前回のまま・記事の中だけ違う' );
+check( $L::GUARD_SAME_SOURCE === $L::guard( 'replace', $rec, 'S1', 'H0', 7 ), 'guard: 週報は前回のままで記事も前回のまま（保存時に整えられた等）→ 取り込み直さない（繰り返し保存しない）' );
+check( $L::GUARD_CONFLICT === $L::guard( 'replace', $rec, null, 'H1', 7 ), 'guard: 記事の中のこの週を読めない → 衝突扱い' );
+check( $L::GUARD_FRESH === $L::guard( 'insert', null, null, 'H1', 7 ), 'guard: 追加・記録なし' );
+check( $L::GUARD_REMOVED === $L::guard( 'insert', $rec, null, 'H1', 7 ), 'guard: 追加・この記事に前に取り込んだ週が無い → 消された（週報が作り直されていても入れ直さない）' );
+check( $L::GUARD_REMOVED === $L::guard( 'insert', $rec, null, 'H0', 7 ), 'guard: 追加・前回と同じ週報 → 消された' );
+check( $L::GUARD_FRESH === $L::guard( 'insert', $rec, null, 'H1', 8 ), 'guard: 追加・記録は別の記事のもの → 追加してよい' );
+check( $L::GUARD_REMOVED === $L::guard( 'create', $rec, null, 'H0', 0 ), 'guard: 月号の作成・前に取り込んだ週の月号が無い → 作らない' );
+check( $L::GUARD_REMOVED === $L::guard( 'create', $rec, null, 'H1', 0 ), 'guard: 月号の作成・週報が作り直されていても、前に取り込んだ週なら作らない' );
+check( $L::GUARD_FRESH === $L::guard( 'create', null, null, 'H1', 0 ), 'guard: 月号の作成・記録なし → 作ってよい' );
+$rec_h = array( 'post_id' => 7, 'saved_sha' => 'S2', 'source_sha' => 'H2', 'history' => array( 'S1' ) );
+check( $L::GUARD_REVERTED === $L::guard( 'replace', $rec_h, 'S1', 'H2', 7 ), 'guard: 週報は前回のまま・記事の中が前に取り込んだ古い版 → 戻っている（知らせる）' );
+check( $L::GUARD_SAME_SOURCE === $L::guard( 'replace', $rec_h, 'S9', 'H2', 7 ), 'guard: 週報は前回のまま・記事の中が手で直された（古い版ではない）→ そのまま' );
+check( $L::GUARD_PRISTINE === $L::guard( 'replace', $rec_h, 'S2', 'H3', 7 ), 'guard: 記録に古い版があっても、記事の中が前回のままで週報が新しければ差し替えてよい' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'replace' ) ) + $base, 'import', $L::GUARD_REVERTED );
+check( 'manual_needed' === $c['result'] && ! $c['execute'] && null !== $c['key'] && false !== strpos( $c['message'], '古い版' ), 'classify: 古い版に戻っている → 書き込まずに知らせる' );
+check( null === $L::guard( 'noop', $rec, 'S1', 'H0', 7 ), 'guard: 書き込まない処理は null' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'create' ) ) + $base, 'import', $L::GUARD_TRASHED );
+check( 'manual_needed' === $c['result'] && ! $c['execute'] && false !== strpos( $c['message'], 'ゴミ箱' ), 'classify: 月号がゴミ箱にある → 新しく作らない' );
+$c = $L::classify( array( 'ok' => false, 'error' => 'Operation timed out after 20001 milliseconds', 'code' => 'ledger_network' ), 'import', null );
+$c2 = $L::classify( array( 'ok' => false, 'error' => 'Operation timed out after 20004 milliseconds', 'code' => 'ledger_network' ), 'import', null );
+check( 'error:ledger_network' === $c['key'] && $c['key'] === $c2['key'], 'classify: 同じ種類のエラーは、文面の数字が違っても同じエラーとして数える' );
+
+// 知らせるかどうか（同じ知らせは1回、エラーは2回続いたら）
+$imp = $L::classify( array( 'plan' => array( 'action' => 'insert' ) ) + $base, 'import', $L::GUARD_FRESH );
+check( $L::should_notify( $imp, array() ), 'should_notify: 初めて → 知らせる' );
+$ws = $L::mark_notified( array(), $imp['key'] );
+check( ! $L::should_notify( $imp, $ws ), 'should_notify: 同じ知らせは2回送らない' );
+$imp2 = $L::classify( array( 'plan' => array( 'action' => 'replace' ), 'html_sha256' => 'H2' ) + $base, 'import', $L::GUARD_PRISTINE );
+check( $L::should_notify( $imp2, $ws ), 'should_notify: 作り直された週報の取り込みは別に知らせる' );
+$err = $L::classify( array( 'ok' => false, 'error' => 'E1' ), 'import', null );
+$ws  = $L::update_week_state( array(), $err, 100 );
+check( ! $L::should_notify( $err, $ws ), 'should_notify: エラー1回目は知らせない（配信の切り替わり中の一時的な食い違い）' );
+$ws = $L::update_week_state( $ws, $err, 200 );
+check( $L::should_notify( $err, $ws ), 'should_notify: 同じエラーが2回続いたら知らせる' );
+$ws = $L::mark_notified( $ws, $err['key'] );
+$ws = $L::update_week_state( $ws, $err, 300 );
+check( ! $L::should_notify( $err, $ws ), 'should_notify: 知らせたエラーは繰り返さない' );
+$err2 = $L::classify( array( 'ok' => false, 'error' => 'E2' ), 'import', null );
+$ws2  = $L::update_week_state( $L::update_week_state( array(), $err, 1 ), $err2, 2 );
+check( 1 === $ws2['error_count'] && ! $L::should_notify( $err2, $ws2 ), 'update_week_state: 違うエラーなら数え直す' );
+$ws3 = $L::update_week_state( $ws2, $imp, 3 );
+check( ! isset( $ws3['error_count'] ) && 3 === $ws3['ok_at'] && 'imported' === $ws3['last_result'], 'update_week_state: 取り込めたらエラーの回数を消す' );
+check( ! $L::should_notify( $L::classify( array( 'ok' => false, 'not_found' => true ), 'import', null ), array() ), 'should_notify: まだ無い週は知らせない' );
+
+// 期限の知らせ（記事に入っているかは記事そのもので判断する）
+$ws0 = array();
+check( ! $L::deadline_alert_due( jst( '2026-12-20 17:00' ), '2026-12-21', $ws0, false ), 'deadline_alert_due: 期限前は知らせない' );
+check( $L::deadline_alert_due( jst( '2026-12-20 18:05' ), '2026-12-21', $ws0, false ), 'deadline_alert_due: 期限後も記事に入っていない → 知らせる' );
+check( ! $L::deadline_alert_due( jst( '2026-12-20 18:05' ), '2026-12-21', $ws0, true ), 'deadline_alert_due: 記事に入っていれば（最後の確認がエラーでも）知らせない' );
+check( ! $L::deadline_alert_due( jst( '2026-12-20 19:05' ), '2026-12-21', $L::mark_notified( $ws0, 'deadline' ), false ), 'deadline_alert_due: 1週に1回だけ' );
+check( $L::deadline_alert_due( jst( '2026-12-21 07:00' ), '2026-12-21', $ws0, false ), 'deadline_alert_due: 月曜の朝（時間帯の外）でも、まだ知らせていなければ知らせる' );
+
+// 変わったイベント（作り直された週報の差し替えのメール）
+$old = array( 'a' => array( 'importance' => 3, 'time' => '22:30', 'name' => 'CPI' ), 'b' => array( 'importance' => 2, 'time' => '10:00', 'name' => 'PMI' ), 'c' => array( 'importance' => 3, 'time' => null, 'name' => '総裁発言' ) );
+$new = array( 'a' => array( 'importance' => 3, 'time' => '22:30', 'name' => 'CPI' ), 'b' => array( 'importance' => 2, 'time' => '10:30', 'name' => 'PMI' ), 'd' => array( 'importance' => 3, 'time' => '04:35', 'name' => 'マックレムBOC総裁の発言' ) );
+$d   = $L::diff_events( $old, $new );
+check( array( 'マックレムBOC総裁の発言（04:35・★★★）' ) === $d['added'] && array( '総裁発言（時刻未定・★★★）' ) === $d['removed'] && array( 'PMI（10:00） → PMI（10:30）' ) === $d['changed'], 'diff_events: 追加・削除・変更（時刻）を名前と時刻で出す', wp_json_encode_safe( $d ) );
+$d = $L::diff_events( $old, $old );
+check( ! $d['added'] && ! $d['removed'] && ! $d['changed'], 'diff_events: 変わらなければ空' );
+$ed = $L::classify( array( 'ok' => false, 'error' => '台帳を読み取れません', 'code' => 'ledger_parse' ), 'import', null );
+check( 'blocked' === $ed['result'] && $L::should_notify( $ed, array() ), 'classify: 内容そのものの問題（台帳が読めない等）は2回続くのを待たずに知らせる' );
+$c = $L::classify( array( 'plan' => array( 'action' => 'create' ) ) + $base, 'import', $L::GUARD_LOOKALIKE );
+check( 'manual_needed' === $c['result'] && ! $c['execute'] && false !== strpos( $c['message'], '同じタイトル' ), 'classify: 同じタイトルの月号らしき記事がある → 新しく作らない' );
+
+// 実行の後
+$ok = $L::after_execute( array( 'ok' => true, 'action' => 'insert', 'post_id' => 1 ), $imp, '100' );
+check( 'imported' === $ok['result'] && $imp['key'] . ':100' === $ok['key'], 'after_execute: 成功 → 取り込みました（書き込みごとの目印）' );
+$ok2 = $L::after_execute( array( 'ok' => true, 'action' => 'insert', 'post_id' => 1 ), $imp, '200' );
+check( $L::should_notify( $ok2, $L::mark_notified( array(), $ok['key'] ) ), 'after_execute: 同じ内容をもう一度書き込んだときも知らせる（作り直し→戻し→作り直し）' );
+$failed_r = $L::after_execute( array( 'ok' => false, 'error' => '確認した取り込み内容を再現できませんでした' ), $imp, '100' );
+check( 'error' === $failed_r['result'] && 0 === strpos( (string) $failed_r['key'], 'error:execute:' ), 'after_execute: 書き込む前に止まった → エラー（次の確認でやり直し、続いたら知らせる）' );
+$failed_w = $L::after_execute( array( 'ok' => false, 'error' => '保存後に、取り込んだ週以外の部分が変わっていました', 'written' => true, 'restored' => true ), $imp, '100' );
+check( 'failed' === $failed_w['result'] && 0 === strpos( (string) $failed_w['key'], 'failed:' ) && $L::should_notify( $failed_w, array() ), 'after_execute: 書き込んだ後に問題 → 止めました（すぐ知らせる）' );
+$failed_w2 = $L::after_execute( array( 'ok' => false, 'error' => '保存後に、取り込んだ週以外の部分が変わっていました', 'written' => true, 'restored' => true ), $imp, '200' );
+check( $L::should_notify( $failed_w2, $L::mark_notified( array(), $failed_w['key'] ) ), 'after_execute: 同じ失敗がもう一度起きても、そのたびに知らせる' );
+$nop = $L::after_execute( array( 'ok' => true, 'action' => 'noop', 'post_id' => 1 ), $imp, '100' );
+check( 'noop' === $nop['result'] && null === $nop['key'], 'after_execute: 実行時に同じ内容 → 変更なし（知らせない）' );
+
+// 記録・週の整理
+$log = array();
+$log = $L::append_log( $log, array( 'week' => '2026-12-21', 'result' => 'not_found', 'message' => 'm', 'time' => 1 ) );
+$log = $L::append_log( $log, array( 'week' => '2026-12-21', 'result' => 'not_found', 'message' => 'm', 'time' => 2 ) );
+check( 1 === count( $log ) && 2 === $log[0]['count'] && 2 === $log[0]['time'], 'append_log: 同じ結果が続けば1行にまとめる' );
+$log = $L::append_log( $log, array( 'week' => '2026-12-21', 'result' => 'imported', 'message' => 'x', 'time' => 3, 'notified' => true ) );
+$log = $L::append_log( $log, array( 'week' => '2026-12-21', 'result' => 'imported', 'message' => 'x', 'time' => 4, 'notified' => true ) );
+check( 3 === count( $log ) && 'imported' === $log[0]['result'], 'append_log: 知らせた行はまとめない' );
+$many = array();
+for ( $i = 0; $i < 60; $i++ ) {
+	$many = $L::append_log( $many, array( 'week' => 'w' . $i, 'result' => 'r', 'message' => 'm', 'time' => $i ), 50 );
+}
+check( 50 === count( $many ) && 'w59' === $many[0]['week'], 'append_log: 最大50件・新しい順' );
+$pr = $L::prune_weeks( array( '2026-11-30' => 1, '2026-12-21' => 2, '2026-12-07' => 3, '2026-12-14' => 4 ), 2 );
+check( array( '2026-12-21', '2026-12-14' ) === array_keys( $pr ), 'prune_weeks: 新しい週から残す' );
 
 echo "pass=$pass fail=$fail\n";
 exit( $fail ? 1 : 0 );

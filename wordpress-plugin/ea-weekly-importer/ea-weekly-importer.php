@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       EA週報 取り込み
- * Description:       GitHub（MFlab-inc/EA-Weekly-Report）で公開している週報HTMLを、管理画面のボタン操作で月ごとの記事（投稿タイプ report）へ取り込みます。取得先は raw.githubusercontent.com の固定パスだけです。
- * Version:           1.0.1
+ * Description:       GitHub（MFlab-inc/EA-Weekly-Report）で公開している週報HTMLを、月ごとの記事（投稿タイプ report）へ取り込みます。管理画面のボタン操作のほか、設定すれば土日に自動で取り込みます（初期状態はOFF）。取得先は raw.githubusercontent.com の固定パスだけです。
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            MFlab
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EAWI_VERSION', '1.0.1' );
+define( 'EAWI_VERSION', '1.1.0' );
 
 /** 取得先（固定）。週の日付以外は変えられない。 */
 define( 'EAWI_RAW_BASE', 'https://raw.githubusercontent.com/MFlab-inc/EA-Weekly-Report/main/' );
@@ -32,6 +32,11 @@ require_once __DIR__ . '/includes/class-eawi-ledger.php';
 require_once __DIR__ . '/includes/class-eawi-source.php';
 require_once __DIR__ . '/includes/class-eawi-month.php';
 require_once __DIR__ . '/includes/class-eawi-importer.php';
+require_once __DIR__ . '/includes/class-eawi-auto-logic.php';
+require_once __DIR__ . '/includes/class-eawi-auto.php';
+
+EAWI_Auto::init();
+register_deactivation_hook( __FILE__, array( 'EAWI_Auto', 'deactivate' ) );
 
 if ( is_admin() ) {
 	require_once __DIR__ . '/includes/class-eawi-admin.php';

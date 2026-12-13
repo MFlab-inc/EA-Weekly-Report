@@ -2,6 +2,7 @@
 /**
  * 管理画面「ツール ＞ EA週報を取り込む」（管理者のみ）。
  * 手順: ①週と取り込み先を選ぶ → ②確認画面（判定・生成日時・★★★・発表枠・処理内容）→ ③取り込む
+ * 下に「自動取り込み」の設定・記録（1.1.0〜。EAWI_Auto）。
  *
  * @package EA_Weekly_Importer
  */
@@ -42,6 +43,18 @@ class EAWI_Admin {
 		} elseif ( 'execute' === $step ) {
 			check_admin_referer( 'eawi_execute' );
 			self::handle_execute();
+		} elseif ( 'auto_save' === $step ) {
+			check_admin_referer( 'eawi_auto_save' );
+			self::handle_auto_save();
+			self::render_form( false );
+		} elseif ( 'auto_run' === $step ) {
+			check_admin_referer( 'eawi_auto_run' );
+			self::handle_auto_run();
+			self::render_form( false );
+		} elseif ( 'auto_test_mail' === $step ) {
+			check_admin_referer( 'eawi_auto_test_mail' );
+			self::handle_auto_test_mail();
+			self::render_form( false );
 		} else {
 			$refresh = false;
 			if ( 'refresh' === $step ) {
@@ -89,6 +102,163 @@ class EAWI_Admin {
 		echo '<input type="hidden" name="eawi_step" value="refresh">';
 		submit_button( '週の一覧をGitHubから読み直す', 'secondary', 'submit', false );
 		echo '</form>';
+
+		self::render_auto_section();
+	}
+
+	/* 自動取り込みの設定・記録 */
+	private static function render_auto_section() {
+		$s    = EAWI_Auto::settings();
+		$tz   = EAWI_Auto_Logic::tz();
+		$next = wp_next_scheduled( EAWI_Auto::HOOK );
+		$user = $s['user_id'] ? get_userdata( (int) $s['user_id'] ) : null;
+
+		echo '<hr style="margin:2em 0"><h2>自動取り込み</h2>';
+		echo '<p>土曜0時〜月曜6時（日本時間）のあいだ1時間ごとに、GitHubに次の週の週報ができていないかを確かめて取り込みます（月曜6時〜金曜は、公開中の週の記事は書き換えず、週報が作り直されたらメールで知らせるだけです）。取り込みの処理は上の「取り込む」と同じで、台帳の判定が PUBLISH_READY でないときや、確認画面なら止まる理由があるときは記事を変えずにメールで知らせます。記事の中の週を手で直した後に週報が作り直されたときも、上書きせずにメールで知らせます。</p>';
+
+		echo '<table class="widefat striped" style="max-width:900px"><tbody>';
+		self::row( '今の設定', EAWI_Auto::mode_label( $s['mode'] ) );
+		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] ) {
+			self::row( '実行するユーザー', $user ? sprintf( '%s（ユーザー ID %d）', $user->display_name, (int) $user->ID ) : sprintf( '見つかりません（ユーザー ID %d）。設定を保存し直してください', (int) $s['user_id'] ) );
+			self::row( '通知先', $s['email'] );
+			self::row( '新しい月号を作るとき', 'publish' === $s['create_status'] ? '公開で作る' : '下書きで作る（公開は手で）' );
+			self::row( '次の確認の予定', $next ? wp_date( 'Y/n/j H:i', (int) $next, $tz ) . '（サイトへのアクセスがあったときに動きます。土曜0時〜月曜6時以外は取り込まず、期限の知らせと、週報が作り直されていないかの確認（3時間に1回）だけを行います）' : '予定されていません（設定を保存し直してください）' );
+		}
+		$states = EAWI_Auto::states();
+		if ( $states ) {
+			krsort( $states, SORT_STRING );
+			$week = (string) key( $states );
+			$ws   = current( $states );
+			if ( is_array( $ws ) && isset( $ws['last_check'] ) ) {
+				self::row( '最後の確認', sprintf( '%s　%s週：%s', wp_date( 'Y/n/j H:i', (int) $ws['last_check'], $tz ), EAWI_Auto::week_short( $week ), EAWI_Auto_Logic::result_label( isset( $ws['last_result'] ) ? $ws['last_result'] : '' ) ) );
+			}
+			if ( is_array( $ws ) && isset( $ws['tick_hours'] ) && is_array( $ws['tick_hours'] ) ) {
+				$n = count( $ws['tick_hours'] );
+				self::row( '予約の処理が動いた回数', sprintf( '%s週の確認期間（土曜0時〜月曜6時の54時間）のうち %d 時間（1時間に1回動けば54）', EAWI_Auto::week_short( $week ), $n ) );
+			}
+		}
+		$tick = (int) get_option( EAWI_Auto::OPT_TICK );
+		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] ) {
+			self::row( '予約の処理が最後に動いた時刻', $tick ? wp_date( 'Y/n/j H:i', $tick, $tz ) : 'まだ動いていません' );
+		}
+		echo '</tbody></table>';
+		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] ) {
+			$since = max( $tick, (int) $s['updated_at'], (int) get_option( EAWI_Auto::OPT_SCHEDULED ) ); // 設定し直した・有効化し直した直後は、古い時刻で注意を出さない
+			if ( $since && time() - $since > 3 * HOUR_IN_SECONDS ) {
+				echo '<div class="notice notice-error inline"><p><strong>予約の処理が3時間以上動いていません。</strong>WordPress の予約実行は、ページの表示（キャッシュされていない表示）をきっかけに動くため、キャッシュが効いているサイトでは止まることがあります。サーバーの cron（Xserver ならサーバーパネルの「Cron設定」）から、1時間に1回以上 <code>' . esc_html( site_url( 'wp-cron.php' ) ) . '</code> を呼ぶように設定してください（導入手順書を参照）。</p></div>';
+			}
+		}
+		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] && EAWI_Auto::site_moved( $s ) ) {
+			echo '<div class="notice notice-error inline"><p><strong>このサイトのURLが、自動取り込みを設定したとき（' . esc_html( $s['site'] ) . '）と違うため、自動取り込みは止まっています。</strong>サイトを複製した先（テスト環境など）では動かしません。このサイトで使うときは、下で設定を保存し直してください。</p></div>';
+		}
+		if ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) {
+			echo '<div class="notice notice-info inline"><p>このサイトは、ページの表示をきっかけにした予約実行が止められています（wp-config.php の DISABLE_WP_CRON）。サーバーの cron から wp-cron.php を呼ぶ設定があれば問題ありません。上の「予約の処理が最後に動いた時刻」で、動いていることを確かめてください。</p></div>';
+		}
+
+		echo '<form method="post" action="' . esc_url( self::page_url() ) . '" style="margin-top:1em">';
+		wp_nonce_field( 'eawi_auto_save' );
+		echo '<input type="hidden" name="eawi_step" value="auto_save">';
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row">自動取り込み</th><td><fieldset>';
+		$modes = array(
+			EAWI_Auto_Logic::MODE_OFF    => 'OFF（自動では何もしない）',
+			EAWI_Auto_Logic::MODE_NOTIFY => 'お知らせだけ（記事は変えず、取り込む内容をメールで知らせる）',
+			EAWI_Auto_Logic::MODE_IMPORT => '自動で取り込む（取り込んだらメールで知らせる）',
+		);
+		foreach ( $modes as $value => $label ) {
+			echo '<p><label><input type="radio" name="eawi_auto_mode" value="' . esc_attr( $value ) . '"' . checked( $s['mode'], $value, false ) . '> ' . esc_html( $label ) . '</label></p>';
+		}
+		echo '</fieldset></td></tr>';
+		echo '<tr><th scope="row">新しい月号を作るとき</th><td><fieldset>';
+		echo '<p><label><input type="radio" name="eawi_auto_create_status" value="draft"' . checked( $s['create_status'], 'draft', false ) . '> 下書きで作る（公開は手で行う）</label></p>';
+		echo '<p><label><input type="radio" name="eawi_auto_create_status" value="publish"' . checked( $s['create_status'], 'publish', false ) . '> 公開で作る</label></p>';
+		echo '<p class="description">月の最初の週（その月の月号がまだ無いとき）だけに関係します。</p>';
+		echo '</fieldset></td></tr>';
+		echo '<tr><th scope="row"><label for="eawi_auto_email">通知先のメールアドレス</label></th><td>';
+		echo '<input type="email" id="eawi_auto_email" name="eawi_auto_email" class="regular-text" value="' . esc_attr( $s['email'] ) . '">';
+		echo '<p class="description">空欄なら、設定を保存するユーザーのメールアドレスにします。自動取り込みは、設定を保存したユーザーとして実行します。</p>';
+		echo '</td></tr>';
+		echo '</tbody></table>';
+		submit_button( '自動取り込みの設定を保存', 'primary', 'submit', false );
+		echo '</form>';
+
+		echo '<form method="post" action="' . esc_url( self::page_url() ) . '" style="margin-top:1em">';
+		wp_nonce_field( 'eawi_auto_test_mail' );
+		echo '<input type="hidden" name="eawi_step" value="auto_test_mail">';
+		submit_button( 'テストメールを送る', 'secondary', 'submit', false );
+		echo '<p class="description">通知先（空欄なら自分のメールアドレス）へテストメールを送ります。「お知らせだけ」にする前に、届くことを確かめてください（迷惑メールのフォルダーも確認してください）。</p>';
+		echo '</form>';
+
+		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] ) {
+			echo '<form method="post" action="' . esc_url( self::page_url() ) . '" style="margin-top:1em" onsubmit="var b=this.querySelector(\'[type=submit]\');if(b){b.disabled=true;}">';
+			wp_nonce_field( 'eawi_auto_run' );
+			echo '<input type="hidden" name="eawi_step" value="auto_run">';
+			submit_button( '今すぐ確認する', 'secondary', 'submit', false );
+			echo '<p class="description">土曜0時〜月曜6時は、予約の確認と同じ処理を今すぐ1回行います（今の設定のとおりに、取り込み・メールも行います）。それ以外の時間は、その週（公開中の週）を確かめて結果をこの画面に出すだけで、記事もメールも変えません（取り込むときは上の「取り込む」を使ってください）。</p>';
+			echo '</form>';
+		}
+
+		$log = EAWI_Auto::log_entries();
+		echo '<h3>記録（新しい順、最大' . (int) EAWI_Auto::LOG_MAX . '件）</h3>';
+		if ( ! $log ) {
+			echo '<p>まだありません。</p>';
+			return;
+		}
+		echo '<table class="widefat striped" style="max-width:1100px"><thead><tr><th style="width:9em">時刻</th><th style="width:5em">週</th><th style="width:12em">結果</th><th>内容</th><th style="width:4em">メール</th></tr></thead><tbody>';
+		foreach ( $log as $e ) {
+			$time  = isset( $e['time'] ) ? wp_date( 'n/j H:i', (int) $e['time'], $tz ) : '';
+			$count = isset( $e['count'] ) && (int) $e['count'] > 1 ? sprintf( '（同じ結果 %d回）', (int) $e['count'] ) : '';
+			$week  = ! empty( $e['week'] ) ? EAWI_Auto::week_short( $e['week'] ) : '';
+			$res   = isset( $e['result'] ) ? ( 'settings' === $e['result'] ? '設定' : EAWI_Auto_Logic::result_label( $e['result'] ) ) : '';
+			$by    = ( isset( $e['context'] ) && 'manual' === $e['context'] ) ? '（今すぐ確認）' : '';
+			echo '<tr><td>' . esc_html( $time ) . '</td><td>' . esc_html( $week ) . '</td><td>' . esc_html( $res . $by ) . '</td><td>' . esc_html( ( isset( $e['message'] ) ? $e['message'] : '' ) . $count ) . '</td><td>' . ( ! empty( $e['notified'] ) ? '送信' : '' ) . '</td></tr>';
+		}
+		echo '</tbody></table>';
+	}
+
+	private static function handle_auto_save() {
+		$mode = isset( $_POST['eawi_auto_mode'] ) ? sanitize_key( wp_unslash( $_POST['eawi_auto_mode'] ) ) : '';
+		if ( EAWI_Auto_Logic::MODE_OFF !== $mode && ! current_user_can( 'unfiltered_html' ) ) {
+			echo '<div class="notice notice-error"><p>このユーザーには「HTMLをそのまま保存する権限（unfiltered_html）」が無いため、自動取り込みを設定できません（OFF にすることはできます）。</p></div>';
+			return;
+		}
+		$status = isset( $_POST['eawi_auto_create_status'] ) ? sanitize_key( wp_unslash( $_POST['eawi_auto_create_status'] ) ) : '';
+		$raw    = isset( $_POST['eawi_auto_email'] ) && is_string( $_POST['eawi_auto_email'] ) ? trim( wp_unslash( $_POST['eawi_auto_email'] ) ) : '';
+		$email  = sanitize_email( $raw );
+		if ( '' !== $raw && ( '' === $email || ! is_email( $email ) ) ) {
+			if ( EAWI_Auto_Logic::MODE_OFF !== $mode ) {
+				echo '<div class="notice notice-error"><p>通知先のメールアドレスが正しくありません。保存していません。</p></div>';
+				return;
+			}
+			// OFF にするときは、メールアドレスが正しくなくても止められるようにする（通知先は変えない）
+			echo '<div class="notice notice-warning"><p>通知先のメールアドレスが正しくないため、通知先は変えていません。</p></div>';
+			$email = '';
+		}
+		$res    = EAWI_Auto::save_settings( $mode, '' === $status ? 'draft' : $status, $email, get_current_user_id() );
+		if ( $res['ok'] ) {
+			echo '<div class="notice notice-success"><p>自動取り込みの設定を「' . esc_html( EAWI_Auto::mode_label( $mode ) ) . '」にしました。</p></div>';
+		} else {
+			echo '<div class="notice notice-error"><p>' . esc_html( $res['error'] ) . '</p></div>';
+		}
+	}
+
+	private static function handle_auto_test_mail() {
+		$s    = EAWI_Auto::settings();
+		$to   = '' !== $s['email'] ? $s['email'] : (string) wp_get_current_user()->user_email;
+		$res  = EAWI_Auto::send_test_mail( $to );
+		if ( $res['ok'] ) {
+			echo '<div class="notice notice-success"><p>' . esc_html( $res['to'] ) . ' へテストメールを送りました。届いたかどうかを確かめてください。</p></div>';
+		} else {
+			echo '<div class="notice notice-error"><p>' . esc_html( $res['to'] ) . ' へテストメールを送れませんでした（' . esc_html( isset( $res['error'] ) ? $res['error'] : '' ) . '）。</p></div>';
+		}
+	}
+
+	private static function handle_auto_run() {
+		$r     = EAWI_Auto::run( 'manual' );
+		$week  = isset( $r['week'] ) ? EAWI_Auto::week_short( $r['week'] ) . '週：' : '';
+		$label = 'skipped' === $r['result'] ? '実行しませんでした' : EAWI_Auto_Logic::result_label( $r['result'] );
+		$class = in_array( $r['result'], array( EAWI_Auto_Logic::R_ERROR, EAWI_Auto_Logic::R_BLOCKED, EAWI_Auto_Logic::R_FAILED, EAWI_Auto_Logic::R_MANUAL ), true ) ? 'notice-warning' : 'notice-info';
+		echo '<div class="notice ' . esc_attr( $class ) . '"><p><strong>' . esc_html( $week . $label ) . '</strong> ' . esc_html( $r['message'] ) . ( ! empty( $r['notified'] ) ? '（メールで知らせました）' : '' ) . '</p></div>';
 	}
 
 	/* ② 確認画面 */
@@ -132,6 +302,20 @@ class EAWI_Admin {
 
 	/* ③ 取り込む */
 	private static function handle_execute() {
+		// 自動取り込みの確認と同時に記事へ書き込まないよう、同じロックを取る（取れなければ、確認画面はそのまま使えるので後でやり直せる）
+		if ( ! EAWI_Auto::lock() ) {
+			echo '<div class="notice notice-error"><p>自動取り込みの確認、または別の取り込みが実行中です。1分ほど待ってから、ブラウザの「戻る」で確認画面に戻り、もう一度「取り込む」を押してください（確認画面の有効時間は15分です）。</p></div>';
+			echo '<p><a class="button" href="' . esc_url( self::page_url() ) . '">最初に戻る</a></p>';
+			return;
+		}
+		try {
+			self::handle_execute_locked();
+		} finally {
+			EAWI_Auto::unlock();
+		}
+	}
+
+	private static function handle_execute_locked() {
 		$raw    = ( isset( $_POST['eawi_token'] ) && is_string( $_POST['eawi_token'] ) ) ? wp_unslash( $_POST['eawi_token'] ) : '';
 		$token  = (string) preg_replace( '/[^A-Za-z0-9]/', '', $raw );
 		$stored = '' !== $token ? get_transient( self::TOKEN_PREFIX . $token ) : false;

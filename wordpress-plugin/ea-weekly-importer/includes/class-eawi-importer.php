@@ -44,7 +44,9 @@ class EAWI_Importer {
 			$r['ledger'] = $src['ledger'];
 		}
 		if ( ! $src['ok'] ) {
-			$r['error'] = $src['error'];
+			$r['error']     = $src['error'];
+			$r['code']      = isset( $src['code'] ) ? (string) $src['code'] : 'unknown';
+			$r['not_found'] = ! empty( $src['not_found'] );
 			return $r;
 		}
 		$r['ok']          = true;
@@ -175,9 +177,10 @@ class EAWI_Importer {
 	 *
 	 * @param array  $prepared prepare() の戻り値。
 	 * @param string $status   新しく作る月号の状態（draft|publish）。試験用の作成は常に private。
+	 * @param string $by       誰の操作か（manual: 管理画面の「取り込む」、auto: 自動取り込み）。取り込みの記録に残す。
 	 * @return array ok/error と結果。
 	 */
-	public static function execute( array $prepared, $status = 'draft' ) {
+	public static function execute( array $prepared, $status = 'draft', $by = 'manual' ) {
 		if ( empty( $prepared['importable'] ) ) {
 			return array( 'ok' => false, 'error' => '取り込める状態ではありません' );
 		}
@@ -190,7 +193,11 @@ class EAWI_Importer {
 		}
 
 		if ( 'create' === $prepared['plan']['action'] ) {
-			return self::execute_create( $prepared, $status );
+			$res = self::execute_create( $prepared, $status, $by );
+			if ( $res['ok'] ) {
+				self::remember( $prepared, (int) $res['post_id'], $by );
+			}
+			return $res;
 		}
 
 		$post_id = (int) $prepared['target']['post_id'];
@@ -208,6 +215,7 @@ class EAWI_Importer {
 			return array( 'ok' => false, 'error' => '確認した取り込み内容を再現できませんでした。もう一度確認画面からやり直してください' );
 		}
 		if ( 'noop' === $plan['action'] ) {
+			self::remember( $prepared, $post_id, $by );
 			return array( 'ok' => true, 'action' => 'noop', 'post_id' => $post_id, 'warnings' => array( '同じ内容の週がすでにあるため、記事は変更していません' ) );
 		}
 
@@ -248,8 +256,11 @@ class EAWI_Importer {
 			} else {
 				$msg = sprintf( '%s。【要確認】取り込み前の内容に戻せませんでした%s。取り込み前の内容のリビジョン（ID %d）も見つかりません。編集画面の「リビジョン」で、残っている版を確かめてください', $check['error'], is_wp_error( $back_res ) ? '（' . $back_res->get_error_message() . '）' : '', $snap['revision_id'] );
 			}
-			return array( 'ok' => false, 'error' => $msg, 'post_id' => $post_id, 'cache' => $cache );
+			// written: 記事に一度書き込んだ（自動取り込みは、この週の自動の書き込みを止めて知らせる）
+			return array( 'ok' => false, 'error' => $msg, 'post_id' => $post_id, 'cache' => $cache, 'written' => true, 'restored' => $restored );
 		}
+
+		self::remember( $prepared, $post_id, $by );
 
 		// 取り込み前の内容のリビジョンが、保存の後も残っていること（リビジョン数の上限で消されていないか）
 		$kept = self::revision_holds( $snap['revision_id'], $post_id, $original );
@@ -266,7 +277,17 @@ class EAWI_Importer {
 		);
 	}
 
-	private static function execute_create( array $prepared, $status ) {
+	/**
+	 * 月号（本番の取り込み先）への取り込みを記録する（自動取り込みが、手で直された週を上書きしないための判断に使う）。
+	 * 試験の取り込み先は記録しない。
+	 */
+	private static function remember( array $prepared, $post_id, $by ) {
+		if ( self::MODE_AUTO === $prepared['mode'] && class_exists( 'EAWI_Auto' ) ) {
+			EAWI_Auto::remember_import( $prepared['week'], (int) $post_id, (string) $prepared['html_sha256'], (string) $by, isset( $prepared['ledger'] ) ? $prepared['ledger'] : null );
+		}
+	}
+
+	private static function execute_create( array $prepared, $status, $by = 'manual' ) {
 		$c    = $prepared['create'];
 		$test = ( self::MODE_TEST_CREATE === $prepared['mode'] );
 		if ( ! $test && ! in_array( $status, array( 'draft', 'publish' ), true ) ) {
@@ -311,6 +332,15 @@ class EAWI_Importer {
 		}
 		if ( $c['thumbnail_id'] && ! set_post_thumbnail( $post_id, (int) $c['thumbnail_id'] ) ) {
 			$warnings[] = '見出し画像を設定できませんでした';
+		}
+		if ( 'draft' !== $final_status && 'auto' === $by ) {
+			// 自動取り込みでは、保存された本文が週報と1バイトでも違えば公開しない（下書きのまま知らせる）
+			clean_post_cache( $post_id );
+			$draft = get_post( $post_id );
+			if ( ! $draft || $draft->post_content !== $prepared['block'] ) {
+				$final_status = 'draft';
+				$warnings[]   = '保存された本文が取り込んだHTMLと完全には一致しないため、公開せずに下書きのままにしました。内容を確かめてから公開してください';
+			}
 		}
 		if ( 'draft' !== $final_status ) {
 			$st = wp_update_post( array( 'ID' => $post_id, 'post_status' => $final_status ), true );
