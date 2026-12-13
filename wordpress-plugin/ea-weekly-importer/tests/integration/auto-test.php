@@ -154,18 +154,22 @@ if ( 'a' === $phase ) {
 	$r                         = EAWI_Auto::run( 'cron' );
 	t( 'skipped' === $r['result'] && 0 === $GLOBALS['eawi_test_http'] && ! mails(), 'A1 OFF → 何もしない（取得もメールもしない）' );
 
-	// A11 時間帯の外（水曜）では何もしない
+	// A11 時間帯の外（月曜6時以降・平日）では取り込まない
 	EAWI_Auto::save_settings( 'notify', 'draft', '', $uid );
-	set_now( '2026-12-09 12:00' );
-	$GLOBALS['eawi_test_http'] = 0;
-	$r                         = EAWI_Auto::run( 'cron' );
-	t( 'skipped' === $r['result'] && 0 === $GLOBALS['eawi_test_http'], 'A11 水曜 → 確認せずにすぐ終わる（取得しない）' );
 	set_now( '2026-12-07 06:00' );
 	clear_mails();
+	$r = EAWI_Auto::run( 'cron' );
+	$m = mails();
+	t( 'skipped' === $r['result'] && null === by_slug( '202612' ) && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '12/7週がまだ記事に入っていません' ), 'A11 月曜6:00 → 時間帯の外（取り込まない。記事に無いので期限の知らせだけ送る）', $m ? $m[0]['subject'] : '' );
+	// 水曜: 作り直しの確認（3時間に1回）だけ行う。期限の知らせは月曜に送ったので、もう送らない
+	set_now( '2026-12-09 12:00' );
+	clear_mails();
+	$r = EAWI_Auto::run( 'cron' );
+	t( 'skipped' === $r['result'] && null === by_slug( '202612' ) && ! mails(), 'A11 水曜 → 取り込まない（記事も作らない・メールもしない）' );
+	set_now( '2026-12-09 13:00' );
 	$GLOBALS['eawi_test_http'] = 0;
 	$r                         = EAWI_Auto::run( 'cron' );
-	$m                         = mails();
-	t( 'skipped' === $r['result'] && 0 === $GLOBALS['eawi_test_http'] && 1 === count( $m ) && false !== strpos( $m[0]['subject'], '12/7週がまだ記事に入っていません' ), 'A11 月曜6:00 → 時間帯の外（GitHub には取りに行かない。記事に無いので期限の知らせだけ送る）', $m ? $m[0]['subject'] : '' );
+	t( 'skipped' === $r['result'] && 0 === $GLOBALS['eawi_test_http'], 'A11 水曜・前の確認から3時間以内 → GitHub には取りに行かない' );
 
 	// A2 お知らせだけ（土曜 12/5 → 12/7週。12月号が無いので作ることになる）
 	set_now( '2026-12-05 10:00' );
