@@ -452,3 +452,95 @@ test('resolveOfficialBySurname: フルネーム抽出によりAndrew Baileyがof
 test('resolveOfficialBySurname: officials.json未登録の話者（Executive Director級のNathanael Benjamin等）はnullを返す（安全側フォールバックの対象）', () => {
   assert.equal(resolveOfficialBySurname(officials, 'Nathanael Benjamin', 'GB'), null);
 });
+
+// 2026-12-13追加（しょうさん指示、12/14週で発覚）: 政策金利発表前の発言自粛期間と年末で、講演予定が本当に
+// 0件の週がある。ページの作りは通常どおりで、予定の各行が「No events listed.」か公表物の告知
+// （同じページの「Upcoming key publications」欄に載っている名前で始まる行）だけで説明がつく場合は、
+// 構造変化の疑いではなく ok:true＋情報WARNにする。fixture は2026-12-13に取得したページそのもの
+// （題名「Upcoming events - w/b 14 December and 21 December 2026」）
+const fxNoSpeakers = () => readFileSync(join(__dirname, 'fixtures', 'official-sources', 'gb_boe_calendar', 'upcoming-events-20261213-no-speakers.html'), 'utf8');
+
+test('extractBoeCalendar: 講演0件の週（No events listed. と公表物の告知だけ）は ok:true＋情報WARN（2026-12-13取得の実ページ）', () => {
+  for (const targetWeekStart of ['2026-12-14', '2026-12-21']) {
+    const r = extractBoeCalendar(fxNoSpeakers(), { targetWeek: { targetWeekStart } });
+    assert.equal(r.ok, true, `${targetWeekStart}: ${r.reason}`);
+    assert.deepEqual(r.items, []);
+    assert.equal(r.warnings.length, 1);
+    assert.match(r.warnings[0], /話者行は0件/);
+    assert.match(r.warnings[0], /「No events listed\.」1件/);
+    assert.match(r.warnings[0], /公表物の告知（Monetary Policy Summary and minutes）/);
+    assert.match(r.warnings[0], /構造変化の疑いではありません/);
+  }
+});
+
+test('extractBoeCalendar: 講演0件でも、説明がつかない行（形の変わった話者行）があれば従来どおり構造変化の疑い', () => {
+  const html = fxNoSpeakers().replace('No events listed.', 'Andrew Bailey - Speech at the Mansion House, London (7pm).');
+  assert.notEqual(html, fxNoSpeakers());
+  const r = extractBoeCalendar(html, { targetWeek: { targetWeekStart: '2026-12-14' } });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /話者行を1件も抽出できなかった/);
+});
+
+// 2026-12-13追加（しょうさん指摘）: 同じ段落の中で、公表物の告知と読めない形式の講演が <br /><br /> で並んでいる場合、
+// 先頭の公表物の名前だけで「説明がつく」と判断してはいけない（話者を読むのと同じ chunk の単位で、すべてが
+// No events listed. か公表物の告知である場合だけ説明がつく）
+test('extractBoeCalendar: 公表物の告知と読めない形式の講演が同じ段落（<br /><br /> 区切り）にあれば構造変化の疑い', () => {
+  const pub = '<p><a href="/monetary-policy-summary-and-minutes/2026/december-2026">Monetary Policy Summary and minutes of the Monetary Policy Committee meeting - December 2026</a> (12pm).&nbsp;</p>';
+  assert.ok(fxNoSpeakers().includes(pub));
+  for (const sep of ['<br /><br />', '<br><br>', '<br/>\n<br/>']) {
+    const html = fxNoSpeakers().replace(pub, pub.replace('&nbsp;</p>', `${sep}Andrew Bailey - Speech at the Mansion House, London (7pm).</p>`));
+    const r = extractBoeCalendar(html, { targetWeek: { targetWeekStart: '2026-12-14' } });
+    assert.equal(r.ok, false, JSON.stringify(sep));
+    assert.match(r.reason, /話者行を1件も抽出できなかった/);
+  }
+  // 同じ段落でも、2つ目も公表物の告知なら説明がつく
+  const twoPubs = fxNoSpeakers().replace(pub, pub.replace('&nbsp;</p>', '<br /><br />Financial Stability Report - December 2026 (10.30am).</p>'));
+  const ok = extractBoeCalendar(twoPubs, { targetWeek: { targetWeekStart: '2026-12-14' } });
+  assert.equal(ok.ok, true, ok.reason);
+  assert.match(ok.warnings[0], /公表物の告知（Monetary Policy Summary and minutes、Financial Stability Report）/);
+});
+
+test('extractBoeCalendar: 講演0件でも、「Upcoming key publications」欄に無い公表物の行があれば構造変化の疑い（推測で認めない）', () => {
+  const html = fxNoSpeakers().replace('<p><a href="/monetary-policy-summary-and-minutes/2026/december-2026">Monetary Policy Summary and minutes of the Monetary Policy Committee meeting - December 2026</a> (12pm).&nbsp;</p>', '<p>Agents&rsquo; summary of business conditions - 2026 Q4 (10am).</p>');
+  assert.notEqual(html, fxNoSpeakers());
+  const r = extractBoeCalendar(html, { targetWeek: { targetWeekStart: '2026-12-14' } });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /話者行を1件も抽出できなかった/);
+});
+
+test('extractBoeCalendar: 講演0件で「Upcoming key publications」欄に該当する公表物の名前が無いときは、公表物の行を説明に使わない（構造変化の疑い）', () => {
+  const titlesGone = fxNoSpeakers().replace(/<h3([^>]*)>(\s*(?:<[^>]+>\s*)*)Monetary Policy Summary and minutes(\s*(?:<[^>]+>\s*)*)<\/h3>/g, '<h3$1>$2Other publication$3</h3>');
+  assert.notEqual(titlesGone, fxNoSpeakers());
+  const r = extractBoeCalendar(titlesGone, { targetWeek: { targetWeekStart: '2026-12-14' } });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /話者行を1件も抽出できなかった/);
+});
+
+test('extractBoeCalendar: 2週とも「No events listed.」だけ（日付見出しなし）の作りは ok:true＋情報WARN', () => {
+  const html = [
+    '<title>Upcoming events - w/b 28 December 2026 and 4 January 2027</title>',
+    '<div class="page-content">',
+    '<h2>28 December to 1 January</h2>',
+    '<p>No events listed.</p>',
+    '<h2>4 to 8 January</h2>',
+    '<p>No events listed.</p>',
+    '</div>',
+    '<h2>Upcoming key publications</h2>',
+  ].join('\n');
+  const r = extractBoeCalendar(html, { targetWeek: { targetWeekStart: '2026-12-28' } });
+  assert.equal(r.ok, true, r.reason);
+  assert.deepEqual(r.items, []);
+  assert.match(r.warnings[0], /「No events listed\.」2件/);
+});
+
+test('extractBoeCalendar: 予定欄に何も無い（見出しも No events listed. も無い）作りは構造変化の疑いのまま', () => {
+  const html = [
+    '<title>Upcoming events - w/b 28 December 2026 and 4 January 2027</title>',
+    '<div class="page-content">',
+    '<h2>28 December to 1 January</h2>',
+    '</div>',
+    '<h2>Upcoming key publications</h2>',
+  ].join('\n');
+  const r = extractBoeCalendar(html, { targetWeek: { targetWeekStart: '2026-12-28' } });
+  assert.equal(r.ok, false);
+});
