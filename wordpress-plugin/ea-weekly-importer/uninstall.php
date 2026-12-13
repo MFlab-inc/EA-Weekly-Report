@@ -10,7 +10,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 }
 
 wp_clear_scheduled_hook( 'eawi_auto_check' );
-foreach ( array( 'eawi_auto_settings', 'eawi_auto_state', 'eawi_auto_log', 'eawi_imported', 'eawi_auto_lock', 'eawi_auto_tick', 'eawi_auto_moved' ) as $eawi_option ) {
+foreach ( array( 'eawi_auto_settings', 'eawi_auto_state', 'eawi_auto_log', 'eawi_imported', 'eawi_auto_lock', 'eawi_auto_tick', 'eawi_auto_moved', 'eawi_auto_scheduled' ) as $eawi_option ) {
 	delete_option( $eawi_option );
 }
 delete_transient( 'eawi_available_weeks' );

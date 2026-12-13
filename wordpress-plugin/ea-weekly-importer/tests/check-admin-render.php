@@ -40,7 +40,7 @@ function wp_date( $f, $ts, $tz = null ) { return gmdate( $f, (int) $ts ); }
 function checked( $a, $b, $echo = true ) { return (string) $a === (string) $b ? ' checked="checked"' : ''; }
 function wp_nonce_field( $a ) { echo '<input type="hidden" name="_wpnonce" value="n">'; }
 function submit_button( $t, $c = '', $n = '', $w = true ) { echo '<button type="submit">' . htmlspecialchars( $t ) . '</button>'; }
-function sanitize_email( $e ) { return (string) $e; }
+function sanitize_email( $e ) { return preg_match( '/^[^@\s]+@[^@\s]+\.[^@\s]+$/', (string) $e ) ? (string) $e : ''; } // WordPress と同じく、ドメインに . が無いものは空にする
 function is_email( $e ) { return (bool) filter_var( $e, FILTER_VALIDATE_EMAIL ); }
 function get_option( $k, $d = false ) { return $GLOBALS['opt'][ $k ] ?? $d; }
 function site_url( $p = '' ) { return 'https://example.invalid/' . $p; }
@@ -48,7 +48,7 @@ function wp_get_current_user() { return (object) array( 'ID' => 1, 'user_email' 
 define( 'HOUR_IN_SECONDS', 3600 );
 require ( isset( $argv[1] ) ? rtrim( $argv[1], '/' ) : dirname( __DIR__ ) ) . '/includes/class-eawi-auto-logic.php';
 class EAWI_Auto {
-	const HOOK = 'eawi_auto_check'; const LOG_MAX = 50; const OPT_TICK = 'eawi_auto_tick';
+	const HOOK = 'eawi_auto_check'; const LOG_MAX = 50; const OPT_TICK = 'eawi_auto_tick'; const OPT_SCHEDULED = 'eawi_auto_scheduled';
 	public static $settings; public static $states = array(); public static $log = array(); public static $run; public static $save; public static $mail; public static $locked = false;
 	public static function lock() { return ! self::$locked; }
 	public static function site_moved( $s ) { return ! empty( $s['site'] ) && 'https://example.invalid/' !== $s['site']; }
@@ -58,7 +58,8 @@ class EAWI_Auto {
 	public static function states() { return self::$states; }
 	public static function log_entries() { return self::$log; }
 	public static function run( $c ) { return self::$run; }
-	public static function save_settings( $m, $s, $e, $u ) { return self::$save; }
+	public static $save_calls = array();
+	public static function save_settings( $m, $s, $e, $u ) { self::$save_calls[] = array( $m, $s, $e ); return self::$save; }
 	public static function mode_label( $m ) { return (string) $m; }
 	public static function week_short( $w ) { return (string) $w; }
 }
@@ -192,11 +193,21 @@ EAWI_Auto::$locked = false;
 foreach ( array(
 	'save ok'    => array( array( 'ok' => true ), array( 'eawi_auto_mode' => 'notify', 'eawi_auto_create_status' => 'draft', 'eawi_auto_email' => '' ) ),
 	'save error' => array( array( 'ok' => false, 'error' => 'e' ), array() ),
-	'save bad email' => array( array( 'ok' => true ), array( 'eawi_auto_mode' => 'notify', 'eawi_auto_email' => 'not an email' ) ),
+	'save bad email' => array( array( 'ok' => true ), array( 'eawi_auto_mode' => 'notify', 'eawi_auto_email' => 'alerts@mflab' ), 'reject' ),
+	'off bad email'  => array( array( 'ok' => true ), array( 'eawi_auto_mode' => 'off', 'eawi_auto_email' => 'alerts@mflab' ), 'off' ),
 ) as $name => $c ) {
-	$GLOBALS['warn'] = array(); EAWI_Auto::$save = $c[0]; $_POST = $c[1];
-	ob_start(); $has->invoke( null ); ob_end_clean();
+	$GLOBALS['warn'] = array(); EAWI_Auto::$save = $c[0]; $_POST = $c[1]; EAWI_Auto::$save_calls = array();
+	ob_start(); $has->invoke( null ); $html = ob_get_clean();
 	$total++; $bad += $GLOBALS['warn'] ? 1 : 0;
+	$expect = isset( $c[2] ) ? $c[2] : '';
+	if ( 'reject' === $expect && ( EAWI_Auto::$save_calls || false === strpos( $html, 'メールアドレスが正しくありません' ) ) ) {
+		$bad++;
+		$GLOBALS['warn'][] = '正しくないメールアドレスで保存した、または知らせが出ない';
+	}
+	if ( 'off' === $expect && ( 1 !== count( EAWI_Auto::$save_calls ) || 'off' !== EAWI_Auto::$save_calls[0][0] || '' !== EAWI_Auto::$save_calls[0][2] ) ) {
+		$bad++;
+		$GLOBALS['warn'][] = 'OFF にするときに、正しくないメールアドレスで止められなかった（または通知先を変えた）';
+	}
 	printf( "auto    %-15s %s\n", $name, $GLOBALS['warn'] ? implode( ' | ', $GLOBALS['warn'] ) : 'OK' );
 }
 echo "rendered=$total with_warnings=$bad\n";

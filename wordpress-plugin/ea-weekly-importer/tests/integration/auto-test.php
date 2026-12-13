@@ -239,7 +239,7 @@ if ( 'a' === $phase ) {
 	$rev_prev = (int) get_option( 'eawi_test_rev_count_dec' );
 
 	// C1 予約実行 2回目: 12/14週を先頭に追加
-	t( 1 === count( $m ) && false !== strpos( $m0['subject'], '12/14週：取り込みました' ) && false !== strpos( $m0['message'], '取り込み前の内容: リビジョン' ), 'C1 予約実行で12/14週を取り込み、メールで知らせた（取り込み前のリビジョンの案内つき）', $m0['subject'] );
+	t( 1 === count( $m ) && '[EA週報 自動取り込み] 12/14週：取り込みました' === $m0['subject'] && false !== strpos( $m0['message'], '取り込み前の内容: リビジョン' ), 'C1 予約実行で12/14週を取り込み、メールで知らせた（取り込み前のリビジョンの案内つき）', $m0['subject'] );
 	t( array( 'ea-weekly-20261214', 'ea-weekly-20261207' ) === block_ids( $content ), 'C1 12/14週を先頭に追加した', implode( ',', block_ids( $content ) ) );
 	t( block_in( $content, '20261214' ) === $b1214 && block_in( $content, '20261207' ) === $b1207, 'C1 追加した週も既存の週も、週報HTMLと1バイトも違わない' );
 	t( count( wp_get_post_revisions( $dec->ID ) ) >= $rev_prev + 1, 'C1 リビジョンが増えた（取り込み前の内容が残る）', sprintf( '%d → %d', $rev_prev, count( wp_get_post_revisions( $dec->ID ) ) ) );
@@ -513,6 +513,23 @@ if ( 'a' === $phase ) {
 	t( 1 === count( mails() ) && fresh( $dec->ID )->post_content === $before, 'C12e 同じ作り直しは1回だけ知らせる' );
 	delete_option( 'eawi_test_html_patch' );
 
+	// C12e1 土日の最後の確認で、作り直された週報を見たが取り込めなかった（編集中）→ 平日の確認で知らせる
+	update_option( 'eawi_test_html_patch', array( 'week' => '2026-12-14', 'from' => '作成日：', 'to' => '作成日（日曜深夜の作り直し）：' ) );
+	set_now( '2026-12-13 22:00' );
+	update_post_meta( $dec->ID, '_edit_lock', time() . ':' . $u->ID );
+	clear_mails();
+	$r = EAWI_Auto::run( 'cron' );
+	t( 'editing' === $r['result'] && ! mails(), 'C12e1 日曜の夜: 編集中のため見送り（まだ知らせない）' );
+	set_now( '2026-12-14 11:00' );
+	$r = EAWI_Auto::run( 'cron' );
+	$m = mails();
+	t( 1 === count( $m ) && false !== strpos( $m[0]['subject'], '週報が作り直されています' ), 'C12e1 月曜: 記事に入っていない新しい版を知らせた', $m ? $m[0]['subject'] : '' );
+	delete_post_meta( $dec->ID, '_edit_lock' );
+	set_now( '2026-12-13 23:00' );
+	$r = EAWI_Auto::run( 'cron' );
+	t( 'imported' === $r['result'], '前提: 編集画面を閉じた後の確認で取り込んだ', wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+	delete_option( 'eawi_test_html_patch' );
+
 	// C12f 編集画面が開いたまま → 3回続いたら1回だけ知らせる
 	update_option( 'eawi_test_html_patch', array( 'week' => '2026-12-14', 'from' => '作成日：', 'to' => '作成日（作り直し7）：' ) );
 	set_now( '2026-12-12 11:00' );
@@ -568,6 +585,28 @@ if ( 'a' === $phase ) {
 	$r = EAWI_Auto::run( 'cron' );
 	t( 'imported' === $r['result'] && block_in( fresh( $dec->ID )->post_content, '20261214' ) === $b1214, '前提: 週報を元に戻し、記事も元に戻った', wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) );
 
+	// C12j 送れなかった「手で取り込んで」は、その後に手で取り込んだら、もう送らない
+	$cur = fresh( $dec->ID )->post_content;
+	$blk = block_in( $cur, '20261214' );
+	wp_update_post( wp_slash( array( 'ID' => $dec->ID, 'post_content' => str_replace( $blk, str_replace( '作成日：', '作成日（手直しJ）：', $blk ), $cur ) ) ) );
+	update_option( 'eawi_test_html_patch', array( 'week' => '2026-12-14', 'from' => '作成日：', 'to' => '作成日（作り直しJ）：' ) );
+	update_option( 'eawi_test_mail_fail', 1 );
+	clear_mails();
+	$r = EAWI_Auto::run( 'cron' );
+	delete_option( 'eawi_test_mail_fail' );
+	t( 'manual_needed' === $r['result'] && ! $r['notified'], 'C12j 「手で取り込んで」のメールを送れなかった' );
+	$x = EAWI_Importer::execute( EAWI_Importer::prepare( '2026-12-14', EAWI_Importer::MODE_AUTO ) );
+	$r = EAWI_Auto::run( 'cron' );
+	$ll = EAWI_Auto::log_entries();
+	$dropped = false;
+	foreach ( array_slice( $ll, 0, 5 ) as $e ) {
+		$dropped = $dropped || ( 'resent' === $e['result'] && false !== strpos( $e['message'], '送りません' ) );
+	}
+	t( $x['ok'] && 'noop' === $r['result'] && ! mails() && $dropped, 'C12j 手で取り込んだ後は、送れなかった「手で取り込んで」を送らない（記録に残す）' );
+	delete_option( 'eawi_test_html_patch' );
+	$r = EAWI_Auto::run( 'cron' );
+	t( 'imported' === $r['result'] && block_in( fresh( $dec->ID )->post_content, '20261214' ) === $b1214, '前提: 週報を元に戻し、記事も元に戻った（C12j）', wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+
 	// C12i 記事の中が、前に取り込んだ古い版に戻った（編集画面を開いたまま「更新」など）→ 書き換えずに知らせる
 	$rec8 = EAWI_Auto::imported()['2026-12-14'];
 	$v8   = fixture_block( '20261214', '作成日：', '作成日（作り直し8）：' );
@@ -590,6 +629,10 @@ if ( 'a' === $phase ) {
 	clear_mails();
 	$r = EAWI_Auto::run( 'manual' );
 	t( 'would_import' === $r['result'] && fresh( $dec->ID )->post_content === $before && ! mails() && false !== strpos( $r['message'], '確かめただけ' ), 'C13 平日の「今すぐ確認する」は、作り直された週報があっても記事を変えず、メールも送らない（画面に出すだけ）', wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) );
+	set_now( '2026-12-16 16:00' );
+	EAWI_Auto::run( 'cron' );
+	$m = mails();
+	t( 1 === count( $m ) && false !== strpos( $m[0]['subject'], '週報が作り直されています' ), 'C13 「今すぐ確認する」で見た版も、平日の予約の処理ではきちんと知らせる', $m ? $m[0]['subject'] : '' );
 	delete_option( 'eawi_test_html_patch' );
 
 	// C14 管理画面（自動取り込みの欄・保存・今すぐ確認する）

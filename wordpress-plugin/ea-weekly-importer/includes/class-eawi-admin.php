@@ -114,7 +114,7 @@ class EAWI_Admin {
 		$user = $s['user_id'] ? get_userdata( (int) $s['user_id'] ) : null;
 
 		echo '<hr style="margin:2em 0"><h2>自動取り込み</h2>';
-		echo '<p>土曜0時〜月曜6時（日本時間）のあいだ1時間ごとに、GitHubに次の週の週報ができていないかを確かめます。取り込みの処理は上の「取り込む」と同じで、台帳の判定が PUBLISH_READY でないときや、確認画面なら止まる理由があるときは記事を変えずにメールで知らせます。記事の中の週を手で直した後に週報が作り直されたときも、上書きせずにメールで知らせます。</p>';
+		echo '<p>土曜0時〜月曜6時（日本時間）のあいだ1時間ごとに、GitHubに次の週の週報ができていないかを確かめて取り込みます（月曜6時〜金曜は、公開中の週の記事は書き換えず、週報が作り直されたらメールで知らせるだけです）。取り込みの処理は上の「取り込む」と同じで、台帳の判定が PUBLISH_READY でないときや、確認画面なら止まる理由があるときは記事を変えずにメールで知らせます。記事の中の週を手で直した後に週報が作り直されたときも、上書きせずにメールで知らせます。</p>';
 
 		echo '<table class="widefat striped" style="max-width:900px"><tbody>';
 		self::row( '今の設定', EAWI_Auto::mode_label( $s['mode'] ) );
@@ -122,7 +122,7 @@ class EAWI_Admin {
 			self::row( '実行するユーザー', $user ? sprintf( '%s（ユーザー ID %d）', $user->display_name, (int) $user->ID ) : sprintf( '見つかりません（ユーザー ID %d）。設定を保存し直してください', (int) $s['user_id'] ) );
 			self::row( '通知先', $s['email'] );
 			self::row( '新しい月号を作るとき', 'publish' === $s['create_status'] ? '公開で作る' : '下書きで作る（公開は手で）' );
-			self::row( '次の確認の予定', $next ? wp_date( 'Y/n/j H:i', (int) $next, $tz ) . '（サイトへのアクセスがあったときに動きます。土曜0時〜月曜6時以外は、確認せずにすぐ終わります）' : '予定されていません（設定を保存し直してください）' );
+			self::row( '次の確認の予定', $next ? wp_date( 'Y/n/j H:i', (int) $next, $tz ) . '（サイトへのアクセスがあったときに動きます。土曜0時〜月曜6時以外は取り込まず、期限の知らせと、週報が作り直されていないかの確認（3時間に1回）だけを行います）' : '予定されていません（設定を保存し直してください）' );
 		}
 		$states = EAWI_Auto::states();
 		if ( $states ) {
@@ -143,7 +143,7 @@ class EAWI_Admin {
 		}
 		echo '</tbody></table>';
 		if ( EAWI_Auto_Logic::MODE_OFF !== $s['mode'] ) {
-			$since = max( $tick, (int) $s['updated_at'] ); // 設定し直した直後は、古い時刻で注意を出さない
+			$since = max( $tick, (int) $s['updated_at'], (int) get_option( EAWI_Auto::OPT_SCHEDULED ) ); // 設定し直した・有効化し直した直後は、古い時刻で注意を出さない
 			if ( $since && time() - $since > 3 * HOUR_IN_SECONDS ) {
 				echo '<div class="notice notice-error inline"><p><strong>予約の処理が3時間以上動いていません。</strong>WordPress の予約実行は、ページの表示（キャッシュされていない表示）をきっかけに動くため、キャッシュが効いているサイトでは止まることがあります。サーバーの cron（Xserver ならサーバーパネルの「Cron設定」）から、1時間に1回以上 <code>' . esc_html( site_url( 'wp-cron.php' ) ) . '</code> を呼ぶように設定してください（導入手順書を参照）。</p></div>';
 			}
@@ -226,8 +226,13 @@ class EAWI_Admin {
 		$raw    = isset( $_POST['eawi_auto_email'] ) && is_string( $_POST['eawi_auto_email'] ) ? trim( wp_unslash( $_POST['eawi_auto_email'] ) ) : '';
 		$email  = sanitize_email( $raw );
 		if ( '' !== $raw && ( '' === $email || ! is_email( $email ) ) ) {
-			echo '<div class="notice notice-error"><p>通知先のメールアドレスが正しくありません。保存していません。</p></div>';
-			return;
+			if ( EAWI_Auto_Logic::MODE_OFF !== $mode ) {
+				echo '<div class="notice notice-error"><p>通知先のメールアドレスが正しくありません。保存していません。</p></div>';
+				return;
+			}
+			// OFF にするときは、メールアドレスが正しくなくても止められるようにする（通知先は変えない）
+			echo '<div class="notice notice-warning"><p>通知先のメールアドレスが正しくないため、通知先は変えていません。</p></div>';
+			$email = '';
 		}
 		$res    = EAWI_Auto::save_settings( $mode, '' === $status ? 'draft' : $status, $email, get_current_user_id() );
 		if ( $res['ok'] ) {
