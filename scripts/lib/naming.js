@@ -91,9 +91,26 @@ const BANK_ABBR_BY_COUNTRY = {
   GB: 'BOE', CA: 'BOC', NZ: 'RBNZ', CH: 'SNB',
 };
 
-// config/officials.jsonのofficials配列から、対象国の中銀総裁エントリを1件解決する
-function resolveGovernor(officials, country) {
-  return (officials || []).find((o) => o.role_type === 'central_bank_governor' && o.country === country) || null;
+// 在任期間の判定（2026-12-17追加、しょうさん指示: ECB総裁・専務理事の交代を正式な就任日で切り替える）。
+// config/officials.jsonのsince（就任日）とuntil（在任の最終日。その日まで在任）を、イベントの日付
+// （'YYYY-MM-DD'。呼び出し側は発表地の現地日付を渡す）で判定する。どちらも両端を含む。
+// since/untilが未設定（nullや項目なし）の側は制限しない。sinceが年月だけ（例: "2026-06"）の既存
+// エントリは、イベントの日付を同じ桁数に切り詰めて比べる（"2026-06"なら2026年6月1日から在任とみなす）。
+// dateを省略した場合は在任期間を見ない（従来どおりの照合。本番の呼び出し元scripts/lib/build-ledger.jsは
+// 必ず候補の日付を渡す）
+function isInOffice(official, date) {
+  if (!date) return true;
+  const d = String(date).slice(0, 10);
+  if (official.since && d.slice(0, official.since.length) < official.since) return false;
+  if (official.until && d.slice(0, official.until.length) > official.until) return false;
+  return true;
+}
+
+// config/officials.jsonのofficials配列から、対象国の中銀総裁エントリを1件解決する。
+// date（省略可）を渡すと、その日に在任している総裁だけを対象にする（isInOffice参照。例: ECBは
+// 2027-02-07までラガルド、2027-02-08からエルナンデスデコス）
+function resolveGovernor(officials, country, date) {
+  return (officials || []).find((o) => o.role_type === 'central_bank_governor' && o.country === country && isInOffice(o, date)) || null;
 }
 
 // official_speech向け: 発言者の英語姓（例: RSSタイトルから抽出した"Cook"）から、
@@ -133,10 +150,13 @@ function resolveGovernor(officials, country) {
 // 既知の別表記をaliases_en（文字列配列、完全一致のみ。full_nameの部分一致/前方一致とは
 // 意図的に判定方式を分けている＝曖昧な部分一致で誤って別人に当ててしまう事故を避けるため）
 // として個別に登録できるようにし、ここで追加の照合経路として確認する
-function resolveOfficialBySurname(officials, surnameEn, country) {
+// 2026-12-17追加: date（省略可）を渡すと、その日に在任している人だけを照合する（isInOffice参照。
+// 例: シュナーベル専務理事は2027-01-03まで、ブーン専務理事は2027-01-04から）
+function resolveOfficialBySurname(officials, surnameEn, country, date) {
   if (!surnameEn || !country) return null;
   return (officials || []).find((o) => {
     if (o.country !== country || !o.full_name) return false;
+    if (!isInOffice(o, date)) return false;
     if (o.full_name.includes('（') ? o.full_name.includes(surnameEn) : o.full_name.startsWith(surnameEn)) return true;
     return Array.isArray(o.aliases_en) && o.aliases_en.includes(surnameEn);
   }) || null;
@@ -156,6 +176,7 @@ module.exports = {
   bondAuctionNameJp,
   bondAuctionNameUs,
   BANK_ABBR_BY_COUNTRY,
+  isInOffice,
   resolveGovernor,
   resolveOfficialBySurname,
 };

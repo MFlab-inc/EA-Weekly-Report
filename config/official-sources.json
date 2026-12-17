@@ -256,6 +256,146 @@
           "date": "2026-12-22",
           "kind": "minutes_summary",
           "note": "会合2週間後固定オフセット（火曜11:30現地）で算出（task #41-1調査）"
+        },
+        {
+          "date": "2027-02-09",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-02-09",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-02-09",
+          "kind": "quarterly_report",
+          "note": "SMP（Statement on Monetary Policy）。RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（14:30、決定と同時）"
+        },
+        {
+          "date": "2027-03-23",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-03-23",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-05-04",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-05-04",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-05-04",
+          "kind": "quarterly_report",
+          "note": "SMP（Statement on Monetary Policy）。RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（14:30、決定と同時）"
+        },
+        {
+          "date": "2027-06-22",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-06-22",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-08-10",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-08-10",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-08-10",
+          "kind": "quarterly_report",
+          "note": "SMP（Statement on Monetary Policy）。RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（14:30、決定と同時）"
+        },
+        {
+          "date": "2027-09-28",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-09-28",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-11-02",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-11-02",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-11-02",
+          "kind": "quarterly_report",
+          "note": "SMP（Statement on Monetary Policy）。RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（14:30、決定と同時）"
+        },
+        {
+          "date": "2027-12-14",
+          "kind": "policy_rate",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（会合日はboard-meeting-schedules.htmlとも一致）"
+        },
+        {
+          "date": "2027-12-14",
+          "kind": "press_conference",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（15:30）"
+        },
+        {
+          "date": "2027-02-23",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）"
+        },
+        {
+          "date": "2027-04-06",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）"
+        },
+        {
+          "date": "2027-05-18",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）"
+        },
+        {
+          "date": "2027-07-06",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）"
+        },
+        {
+          "date": "2027-08-24",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）"
+        },
+        {
+          "date": "2027-10-12",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）"
+        },
+        {
+          "date": "2027-11-16",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）"
+        },
+        {
+          "date": "2027-12-29",
+          "kind": "minutes_summary",
+          "note": "RBA公式カレンダー（schedules-events/calendar/）2027年分で2026-12-17確認（11:30）。会合（12/14）の15日後。『会合2週間後』の規則で計算すると12/28になり誤るため、カレンダーの日付を使う（同カレンダー上、12/28はBoxing Dayの振替休日）"
         }
       ],
       "access": {
@@ -286,7 +426,7 @@
           "tz": "Australia/Sydney"
         }
       },
-      "notes": "2026-08-14: 実測fixture（board_meeting_schedule.html）から年間8会合の日付を抽出（scripts/checkers/extractors/rba.js）し、weekly_scrapeからannual_schedule_config型へ再分類（RBAは翌年分を年1回まとめて公表する年次公表ソースのため）。8月分はground truth 3件（policy_rate/press_conference/quarterly_report、いずれも2026-08-11）と完全一致を確認。四半期報告(quarterly_report)を伴う月は公知のRBA運用（Feb/May/Aug/Nov）と仮定しているが、既刊で確認できたのは8月分のみのため、他3ヶ月（Feb/May/Nov）は月曜FF事後突合（SPEC §3.3）での確認待ち。下院経済委員会証言（testimony）はRBAではなく豪州議会（aph.gov.au）側の告知が必要なため本ソースの担当外（未実装・将来対応） | 2026-08-15追記（task #41-1、しょうさん承認済み国×kindマトリクス）: minutes_summary（RBA議事要旨、Minutes of the Monetary Policy Meeting of the Board）を追加。会合2週間後固定オフセット（火曜11:30現地）で算出。会合日程自体は既存実測データをそのまま利用（新規フェッチ不要）"
+      "notes": "2026-08-14: 実測fixture（board_meeting_schedule.html）から年間8会合の日付を抽出（scripts/checkers/extractors/rba.js）し、weekly_scrapeからannual_schedule_config型へ再分類（RBAは翌年分を年1回まとめて公表する年次公表ソースのため）。8月分はground truth 3件（policy_rate/press_conference/quarterly_report、いずれも2026-08-11）と完全一致を確認。四半期報告(quarterly_report)を伴う月は公知のRBA運用（Feb/May/Aug/Nov）と仮定しているが、既刊で確認できたのは8月分のみのため、他3ヶ月（Feb/May/Nov）は月曜FF事後突合（SPEC §3.3）での確認待ち。下院経済委員会証言（testimony）はRBAではなく豪州議会（aph.gov.au）側の告知が必要なため本ソースの担当外（未実装・将来対応） | 2026-08-15追記（task #41-1、しょうさん承認済み国×kindマトリクス）: minutes_summary（RBA議事要旨、Minutes of the Monetary Policy Meeting of the Board）を追加。会合2週間後固定オフセット（火曜11:30現地）で算出。会合日程自体は既存実測データをそのまま利用（新規フェッチ不要） | 2026-12-17追記（2027年日程の更新）: 2027年分28件（政策金利・会見 各8件、SMP 4件、議事要旨8件）を公式カレンダー（https://www.rba.gov.au/schedules-events/calendar/）の記載どおりに追加した（しょうさんが2026-12-17にブラウザで確認。同日Claude Codeも同ページ本文を取得し、日付・時刻が全件一致することを確認）。会合日はboard-meeting-schedules.htmlの2027年表とも一致。時刻は政策金利・SMP 14:30、会見15:30、議事要旨11:30（カレンダーのAEDT/AEST表記はAustralia/Sydneyでの換算とすべて一致）。2027年のSMP（2/5/8/11月）は公式カレンダーに記載があり、推定ではない。2027年の議事要旨は『会合2週間後』の固定オフセットではなく、カレンダーの日付を使う（12月分は会合12/14の15日後の12/29。規則で計算すると12/28になり誤る）"
     },
     {
       "id": "au_rba_speeches",
@@ -378,7 +518,7 @@
           "tz": "America/New_York"
         }
       },
-      "notes": "2026-10-12新設（しょうさん指摘、10/12週の米小売売上高欠落インシデントのフォローアップ）: us_census（weekly_scrape、calendar-listview.html）が対象週のretail_salesを無警告で取りこぼした件を受け、Census公式の年間発表予定ページ（retail/release_schedule.html、『Advance Monthly Retail Trade Report』表、Release Date at 8:30 am）を年次確定schedule方式で登録した。2026-10-12にGitHub Actions上の一時調査ワークフロー（census-recon.yml、実ネットワーク経由）で同ページを直接取得し、リリース日が2026年に入る全13件（データ対象月は2025年11月分〜2026年11月分）を1件ずつ確認した（schedule[]のnote参照）。2026年12月分（データ対象月。リリース予定は2027年1月想定）はページ本文に『To be announced at a later date』と明記されており未確定のため、推測で埋めず収録していない（しょうさん指示。日程公表後に追記が必要）。2027年分の発表予定は同ページに未掲載（ページ見出し自体が『Release Dates for 2025/2026』であり2027年分のテーブルが存在しない）のため登録していない。なお『Monthly Retail Trade Report』（確定値、Advance発表の翌月相当）という別表も同ページに存在するが、config/event-names.jsonのus_census/retail_salesのmatchキーワード（advance monthly sales for retail）はAdvance表のタイトルのみを対象としているため、本scheduleもAdvance表の日付のみを収録している",
+      "notes": "2026-10-12新設（しょうさん指摘、10/12週の米小売売上高欠落インシデントのフォローアップ）: us_census（weekly_scrape、calendar-listview.html）が対象週のretail_salesを無警告で取りこぼした件を受け、Census公式の年間発表予定ページ（retail/release_schedule.html、『Advance Monthly Retail Trade Report』表、Release Date at 8:30 am）を年次確定schedule方式で登録した。2026-10-12にGitHub Actions上の一時調査ワークフロー（census-recon.yml、実ネットワーク経由）で同ページを直接取得し、リリース日が2026年に入る全13件（データ対象月は2025年11月分〜2026年11月分）を1件ずつ確認した（schedule[]のnote参照）。2026年12月分（データ対象月。リリース予定は2027年1月想定）はページ本文に『To be announced at a later date』と明記されており未確定のため、推測で埋めず収録していない（しょうさん指示。日程公表後に追記が必要）。2027年分の発表予定は同ページに未掲載（ページ見出し自体が『Release Dates for 2025/2026』であり2027年分のテーブルが存在しない）のため登録していない。なお『Monthly Retail Trade Report』（確定値、Advance発表の翌月相当）という別表も同ページに存在するが、config/event-names.jsonのus_census/retail_salesのmatchキーワード（advance monthly sales for retail）はAdvance表のタイトルのみを対象としているため、本scheduleもAdvance表の日付のみを収録している | 2026-12-17追記（2027年日程の更新）: 同ページの見出しが『Release Dates for 2026/2027』になり、『Advance Monthly Retail Trade Report』表（8:30 am）に2027年分が載ったため、2027-01-15（2026年12月分）〜2027-12-15（2027年11月分）の12件を追加した（しょうさんが2026-12-17にブラウザで公式ページを直接確認）。上記の『2026年12月分は未確定』『2027年分は未掲載』は本追記で解消。2027年12月分は同表で『To be announced at a later date』のため入れていない（公表後に追記が必要）。確定値の『Monthly Retail Trade Report』表は従来どおり使わない（速報だけ）",
       "schedule": [
         { "date": "2026-01-14", "kind": "retail_sales", "note": "2025年11月分。retail/release_schedule.html『Advance Monthly Retail Trade Report』表で2026-10-12確認" },
         { "date": "2026-02-10", "kind": "retail_sales", "note": "2025年12月分。同上" },
@@ -392,7 +532,19 @@
         { "date": "2026-09-16", "kind": "retail_sales", "note": "2026年8月分。同上" },
         { "date": "2026-10-15", "kind": "retail_sales", "note": "2026年9月分。10/12週で欠落・manual-events.json経由で訂正した回（PR #46参照）。retail/release_schedule.htmlで2026-10-12確認" },
         { "date": "2026-11-17", "kind": "retail_sales", "note": "2026年10月分。同上" },
-        { "date": "2026-12-16", "kind": "retail_sales", "note": "2026年11月分。同上" }
+        { "date": "2026-12-16", "kind": "retail_sales", "note": "2026年11月分。同上" },
+        { "date": "2027-01-15", "kind": "retail_sales", "note": "2026年12月分。retail/release_schedule.html（見出し『Release Dates for 2026/2027』）の『Advance Monthly Retail Trade Report』表、8:30 am（2026-12-17確認）" },
+        { "date": "2027-02-17", "kind": "retail_sales", "note": "2027年1月分。同上（2026-12-17確認）" },
+        { "date": "2027-03-16", "kind": "retail_sales", "note": "2027年2月分。同上（2026-12-17確認）" },
+        { "date": "2027-04-16", "kind": "retail_sales", "note": "2027年3月分。同上（2026-12-17確認）" },
+        { "date": "2027-05-14", "kind": "retail_sales", "note": "2027年4月分。同上（2026-12-17確認）" },
+        { "date": "2027-06-16", "kind": "retail_sales", "note": "2027年5月分。同上（2026-12-17確認）" },
+        { "date": "2027-07-16", "kind": "retail_sales", "note": "2027年6月分。同上（2026-12-17確認）" },
+        { "date": "2027-08-16", "kind": "retail_sales", "note": "2027年7月分。同上（2026-12-17確認）" },
+        { "date": "2027-09-16", "kind": "retail_sales", "note": "2027年8月分。同上（2026-12-17確認）" },
+        { "date": "2027-10-15", "kind": "retail_sales", "note": "2027年9月分。同上（2026-12-17確認）" },
+        { "date": "2027-11-16", "kind": "retail_sales", "note": "2027年10月分。同上（2026-12-17確認）" },
+        { "date": "2027-12-15", "kind": "retail_sales", "note": "2027年11月分。同上（2026-12-17確認）" }
       ],
       "residual_monitor_weeks": 4
     },
@@ -1364,11 +1516,11 @@
           "tz": "America/New_York"
         }
       },
-      "notes": "task #94フォローアップ（2026-09-19、しょうさん指摘: USDCADなど原油連動ペアに効くため追加）。us-sources-recon一時ワークフロー（GitHub Actions実ネットワーク経由、ラウンド3）でhttps://www.eia.gov/petroleum/supply/weekly/schedule.phpを直接取得し、EIA公式ページ本文で『The wpsrsummary.pdf, overview.pdf, and Tables 1-14... are released to the web site after 10:30 a.m. eastern time on Wednesday』『For some weeks that include holidays, releases are delayed by one day』『The standard release time and day of the week will be at 10:30 a.m. eastern time on Wednesdays with the following exceptions』という記載と、2026年分の祝日シフト表（1月MLK・2月大統領の日・5月メモリアルデー・9月レイバーデー・10月コロンブスデー・11月退役軍人の日、いずれも該当週の水曜日→木曜12:00pmへシフト）を確認した。このページのURL自体は当初推測（`/petroleum/weekly/includes/schedule.php`ではなく`/petroleum/supply/weekly/schedule.php`が正しいURLだった）だったため、reports/upcoming.php本文の『Weekly Petroleum Status Report ( schedule )』リンクのhref抽出で実際のURLを特定した（ラウンド3）。robots.txtは/reports/のみ一部Disallowだが/reports/upcoming.phpは明示的にAllow、/petroleum/配下は制限なし。なお2026年11月11日（退役軍人の日）は本来のWPSR発表曜日である水曜そのものが祝日という珍しいケースで、木曜11/12へのシフトが確認できた。12月分（クリスマス・年末年始週）の祝日シフトはEIA側がまだ掲載しておらず（2025年の実績では通常のThu shiftではなくMonday 5:00pmへの大きなシフトだったため単純な類推は避けた）、schedule配列では2026-12-30を意図的に除外している（次回annual-schedule-maintenanceで確認・追記すること）。名称・重要度の設計判断はconfig/importance-rules.json・config/event-names.jsonのoil_inventoriesエントリのnote参照",
+      "notes": "task #94フォローアップ（2026-09-19、しょうさん指摘: USDCADなど原油連動ペアに効くため追加）。us-sources-recon一時ワークフロー（GitHub Actions実ネットワーク経由、ラウンド3）でhttps://www.eia.gov/petroleum/supply/weekly/schedule.phpを直接取得し、EIA公式ページ本文で『The wpsrsummary.pdf, overview.pdf, and Tables 1-14... are released to the web site after 10:30 a.m. eastern time on Wednesday』『For some weeks that include holidays, releases are delayed by one day』『The standard release time and day of the week will be at 10:30 a.m. eastern time on Wednesdays with the following exceptions』という記載と、2026年分の祝日シフト表（1月MLK・2月大統領の日・5月メモリアルデー・9月レイバーデー・10月コロンブスデー・11月退役軍人の日、いずれも該当週の水曜日→木曜12:00pmへシフト）を確認した。このページのURL自体は当初推測（`/petroleum/weekly/includes/schedule.php`ではなく`/petroleum/supply/weekly/schedule.php`が正しいURLだった）だったため、reports/upcoming.php本文の『Weekly Petroleum Status Report ( schedule )』リンクのhref抽出で実際のURLを特定した（ラウンド3）。robots.txtは/reports/のみ一部Disallowだが/reports/upcoming.phpは明示的にAllow、/petroleum/配下は制限なし。なお2026年11月11日（退役軍人の日）は本来のWPSR発表曜日である水曜そのものが祝日という珍しいケースで、木曜11/12へのシフトが確認できた。12月分（クリスマス・年末年始週）の祝日シフトはEIA側がまだ掲載しておらず（2025年の実績では通常のThu shiftではなくMonday 5:00pmへの大きなシフトだったため単純な類推は避けた）、schedule配列では2026-12-30を意図的に除外している（次回annual-schedule-maintenanceで確認・追記すること）。名称・重要度の設計判断はconfig/importance-rules.json・config/event-names.jsonのoil_inventoriesエントリのnote参照 | 2026-12-17追記（2027年日程の更新）: 2026-12-30〜2027-12-29の53件を追加した（根拠と確認内容はconfirmed_note参照）。上記の『schedule配列では2026-12-30を意図的に除外』は本追記で解消した（12/30は通常の水曜10:30。12/26の配信前監査で再確認する）",
       "schedule_status": "confirmed",
-      "confirmed_at": "2026-09-19",
-      "confirmed_by": "Claude Code（eia.gov公式ページ本文をGitHub Actions実ネットワーク経由で直接確認、us-sources-recon一時ワークフロー ラウンド3）",
-      "confirmed_note": "2026年12月30日（週末）分は祝日シフトの有無・時刻がEIA未掲載のため意図的にschedule配列から除外した（過去実績では通常のThu 1日シフトとは異なる大きなシフトパターンが観測されているため、単純推測は避けた）。次回のannual-schedule-maintenanceでEIA公式ページに2026年12月分が掲載され次第、確認のうえ追記すること",
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "しょうさん（2026-12-17、EIA公式ページをブラウザで直接確認。2026-12-30〜2027-12-29分）／Claude Code（2026-09-19、eia.gov公式ページ本文をGitHub Actions実ネットワーク経由で直接確認、us-sources-recon一時ワークフロー ラウンド3。2026年分）",
+      "confirmed_note": "2026-12-30〜2027-12-29の53件（毎週1件）は、しょうさんが2026-12-17にEIA公式ページ（https://www.eia.gov/petroleum/supply/weekly/schedule.php の「Holiday Release Schedule」表）をブラウザで直接確認した内容で登録した。通常は水曜10:30（米東部時間）で、例外は同表の行だけ（木曜12:00へずれる6件: 2027-01-21 MLK・02-18 Presidents Day・06-03 Memorial Day・07-08 Independence Day・09-09 Labor Day・10-14 Columbus Day）。ずれる週は木曜の1件だけを入れ、同じ週の水曜は入れていない（重複させない）。2026年末の確認結果: 同表に2026-12-25・2027-01-01の週の例外行は無く、WPSRページも『Next Release Date: Dec. 23, 2026』で祝日の告知は出ていない（2026-12-17確認）。よって2026-12-30・2027-01-06は通常の水曜10:30とした。12/26（土）の配信前監査でEIAの告知が出ていないかをもう一度確認する（告知が出ていれば該当日を差し替える）。なお2026年分（〜2026-12-23）は2026-09-19にClaude Codeが同ページ本文で確認したもの（notes参照）",
       "schedule": [
         { "date": "2026-01-07", "kind": "oil_inventories" },
         { "date": "2026-01-14", "kind": "oil_inventories" },
@@ -1420,7 +1572,60 @@
         { "date": "2026-12-02", "kind": "oil_inventories" },
         { "date": "2026-12-09", "kind": "oil_inventories" },
         { "date": "2026-12-16", "kind": "oil_inventories" },
-        { "date": "2026-12-23", "kind": "oil_inventories" }
+        { "date": "2026-12-23", "kind": "oil_inventories" },
+        { "date": "2026-12-30", "kind": "oil_inventories", "note": "年末年始週。EIA公式Holiday Release Schedule表に2026-12-25・2027-01-01の週の例外行が無く、WPSRページも『Next Release Date: Dec. 23, 2026』で祝日の告知が出ていない（いずれも2026-12-17確認）ため、通常の水曜10:30とした。12/26の配信前監査でEIAの告知が出ていないかを再確認する" },
+        { "date": "2027-01-06", "kind": "oil_inventories", "note": "年始週。2026-12-30と同じ確認（例外行なし・祝日告知なし、2026-12-17確認）により通常の水曜10:30" },
+        { "date": "2027-01-13", "kind": "oil_inventories" },
+        { "date": "2027-01-21", "kind": "oil_inventories", "local_time": "12:00", "note": "キング牧師記念日（MLK）週。通常の水曜1/20から木曜1/21・12:00pmへシフト（EIA公式Holiday Release Schedule表で2026-12-17確認）" },
+        { "date": "2027-01-27", "kind": "oil_inventories" },
+        { "date": "2027-02-03", "kind": "oil_inventories" },
+        { "date": "2027-02-10", "kind": "oil_inventories" },
+        { "date": "2027-02-18", "kind": "oil_inventories", "local_time": "12:00", "note": "プレジデンツデー週。通常の水曜2/17から木曜2/18・12:00pmへシフト（EIA公式Holiday Release Schedule表で2026-12-17確認）" },
+        { "date": "2027-02-24", "kind": "oil_inventories" },
+        { "date": "2027-03-03", "kind": "oil_inventories" },
+        { "date": "2027-03-10", "kind": "oil_inventories" },
+        { "date": "2027-03-17", "kind": "oil_inventories" },
+        { "date": "2027-03-24", "kind": "oil_inventories" },
+        { "date": "2027-03-31", "kind": "oil_inventories" },
+        { "date": "2027-04-07", "kind": "oil_inventories" },
+        { "date": "2027-04-14", "kind": "oil_inventories" },
+        { "date": "2027-04-21", "kind": "oil_inventories" },
+        { "date": "2027-04-28", "kind": "oil_inventories" },
+        { "date": "2027-05-05", "kind": "oil_inventories" },
+        { "date": "2027-05-12", "kind": "oil_inventories" },
+        { "date": "2027-05-19", "kind": "oil_inventories" },
+        { "date": "2027-05-26", "kind": "oil_inventories" },
+        { "date": "2027-06-03", "kind": "oil_inventories", "local_time": "12:00", "note": "メモリアルデー週。通常の水曜6/2から木曜6/3・12:00pmへシフト（EIA公式Holiday Release Schedule表で2026-12-17確認）" },
+        { "date": "2027-06-09", "kind": "oil_inventories" },
+        { "date": "2027-06-16", "kind": "oil_inventories" },
+        { "date": "2027-06-23", "kind": "oil_inventories" },
+        { "date": "2027-06-30", "kind": "oil_inventories" },
+        { "date": "2027-07-08", "kind": "oil_inventories", "local_time": "12:00", "note": "独立記念日週。通常の水曜7/7から木曜7/8・12:00pmへシフト（EIA公式Holiday Release Schedule表で2026-12-17確認）" },
+        { "date": "2027-07-14", "kind": "oil_inventories" },
+        { "date": "2027-07-21", "kind": "oil_inventories" },
+        { "date": "2027-07-28", "kind": "oil_inventories" },
+        { "date": "2027-08-04", "kind": "oil_inventories" },
+        { "date": "2027-08-11", "kind": "oil_inventories" },
+        { "date": "2027-08-18", "kind": "oil_inventories" },
+        { "date": "2027-08-25", "kind": "oil_inventories" },
+        { "date": "2027-09-01", "kind": "oil_inventories" },
+        { "date": "2027-09-09", "kind": "oil_inventories", "local_time": "12:00", "note": "レイバーデー週。通常の水曜9/8から木曜9/9・12:00pmへシフト（EIA公式Holiday Release Schedule表で2026-12-17確認）" },
+        { "date": "2027-09-15", "kind": "oil_inventories" },
+        { "date": "2027-09-22", "kind": "oil_inventories" },
+        { "date": "2027-09-29", "kind": "oil_inventories" },
+        { "date": "2027-10-06", "kind": "oil_inventories" },
+        { "date": "2027-10-14", "kind": "oil_inventories", "local_time": "12:00", "note": "コロンブスデー週。通常の水曜10/13から木曜10/14・12:00pmへシフト（EIA公式Holiday Release Schedule表で2026-12-17確認）" },
+        { "date": "2027-10-20", "kind": "oil_inventories" },
+        { "date": "2027-10-27", "kind": "oil_inventories" },
+        { "date": "2027-11-03", "kind": "oil_inventories" },
+        { "date": "2027-11-10", "kind": "oil_inventories" },
+        { "date": "2027-11-17", "kind": "oil_inventories" },
+        { "date": "2027-11-24", "kind": "oil_inventories" },
+        { "date": "2027-12-01", "kind": "oil_inventories" },
+        { "date": "2027-12-08", "kind": "oil_inventories" },
+        { "date": "2027-12-15", "kind": "oil_inventories" },
+        { "date": "2027-12-22", "kind": "oil_inventories" },
+        { "date": "2027-12-29", "kind": "oil_inventories" }
       ],
       "residual_monitor_weeks": 4
     },
@@ -2292,7 +2497,7 @@
           "tz": "America/New_York"
         }
       },
-      "notes": "task #19（2026-08-15）: policy_rate未追跡7中銀のうちの1つ。既存us_frb_speeches（理事講演）とは別物。2026-08-15実測: robots.txt許可・HTTP 200・164KB HTMLで到達確認済み（scripts/phase1/source-recon-d.mjs）。構造確認・抽出ルール実装は未着手 | 2026-08-15: annual_schedule_config化完了（scripts/checkers/extractors/frb-policy-rate.js実測）。schedule[]は2026-01以降を収録（fixtureは2021年分まで遡れるが直近2年分に限定）。既実施会合（2026-07-29等）が抽出結果に含まれることを確認済み（検証基準a）。発表時刻14:00 ET(声明)・14:30 ET(会見)はFRB公式運用の規定時刻（2019年以降全会合後に会見を実施）。DST変換テストはtest/tz-convert.test.js・test/resolve-candidate.test.jsのAmerica/New_York変換で担保 | 2026-08-15追記（task #41-1、しょうさん承認済み国×kindマトリクス）: minutes_summary（FOMC議事録）を追加。会合終了日+21日固定オフセット（14:00 ET）で算出。WebSearch経由で2026年の3件の実例（1/27-28→2/18、3/17-18→4/8、6/16-17→7/8）と一致確認済み。会合日程自体はfederalreserve.gov/monetarypolicy/fomccalendars.htmの既存実測データをそのまま利用（新規フェッチ不要）",
+      "notes": "task #19（2026-08-15）: policy_rate未追跡7中銀のうちの1つ。既存us_frb_speeches（理事講演）とは別物。2026-08-15実測: robots.txt許可・HTTP 200・164KB HTMLで到達確認済み（scripts/phase1/source-recon-d.mjs）。構造確認・抽出ルール実装は未着手 | 2026-08-15: annual_schedule_config化完了（scripts/checkers/extractors/frb-policy-rate.js実測）。schedule[]は2026-01以降を収録（fixtureは2021年分まで遡れるが直近2年分に限定）。既実施会合（2026-07-29等）が抽出結果に含まれることを確認済み（検証基準a）。発表時刻14:00 ET(声明)・14:30 ET(会見)はFRB公式運用の規定時刻（2019年以降全会合後に会見を実施）。DST変換テストはtest/tz-convert.test.js・test/resolve-candidate.test.jsのAmerica/New_York変換で担保 | 2026-08-15追記（task #41-1、しょうさん承認済み国×kindマトリクス）: minutes_summary（FOMC議事録）を追加。会合終了日+21日固定オフセット（14:00 ET）で算出。WebSearch経由で2026年の3件の実例（1/27-28→2/18、3/17-18→4/8、6/16-17→7/8）と一致確認済み。会合日程自体はfederalreserve.gov/monetarypolicy/fomccalendars.htmの既存実測データをそのまま利用（新規フェッチ不要） | 2026-12-17更新（2027年日程の改定）: FRB 2026-11-12プレスリリース『revised tentative schedule』（10/26-27は政策決定をしない戦略会合）と、fomccalendars.htm（Last Update: December 09, 2026）の2027年欄（1/26-27、3/16-17*、4/27-28、6/8-9*、7/27-28、9/14-15*、10/26-27『Monetary Policy Strategy Meeting』、11/16-17*）に基づき更新した。削除: 2027-10-27のpolicy_rate・press_conference、2027-12-08のpolicy_rate・press_conference・quarterly_report、2027-12-29のminutes_summary、2027-11-17のminutes_summary（旧10月会合から計算したもので、新しい決定日と重なる）。追加: 2027-11-17のpolicy_rate（14:00 ET、日本時間11/18 04:00）・quarterly_report（SEP注記どおり。unless otherwise decided by the Committee）・press_conference（14:30 ET。FRB 2025-09-05発表の会見運用に基づく規則による登録）、2027-12-08のminutes_summary（three weeks規則による登録）。10月の戦略会合は政策決定が無いので、会見・議事要旨とも作らない。2027年の決定会合は7回。抽出処理（scripts/checkers/extractors/frb-policy-rate.js）も、会合欄に『Monetary Policy Strategy Meeting』がある会合からは何も出さないように修正し、fixtureを2026-12-17取得版に更新した",
       "schedule": [
         {
           "date": "2026-01-28",
@@ -2442,25 +2647,19 @@
           "note": "Summary of Economic Projections公表会合"
         },
         {
-          "date": "2027-10-27",
-          "kind": "policy_rate"
+          "date": "2027-11-17",
+          "kind": "policy_rate",
+          "note": "FRB 2026-11-12プレスリリース『revised tentative schedule』で12月会合が11/16-17に変更。fomccalendars.htm（Last Update: December 09, 2026）2027年欄で2026-12-17確認。14:00 ET（日本時間11/18 04:00）"
         },
         {
-          "date": "2027-10-27",
-          "kind": "press_conference"
+          "date": "2027-11-17",
+          "kind": "press_conference",
+          "note": "規則による登録: FRB 2025-09-05の発表にある『Chair holds a news conference at 2:30 p.m. Eastern Time the same day』と、ほかの決定会合と同じ扱いに基づく（会見の個別告知ではない）"
         },
         {
-          "date": "2027-12-08",
-          "kind": "policy_rate"
-        },
-        {
-          "date": "2027-12-08",
-          "kind": "press_conference"
-        },
-        {
-          "date": "2027-12-08",
+          "date": "2027-11-17",
           "kind": "quarterly_report",
-          "note": "Summary of Economic Projections公表会合"
+          "note": "Summary of Economic Projections公表会合。fomccalendars.htm 2027年欄の注記『* The March, June, September, and November meetings are associated with a Summary of Economic Projections unless otherwise decided by the Committee.』による（unless otherwise decided by the Committee: 委員会が別に決めればSEPが出ないこともある）"
         },
         {
           "date": "2026-02-18",
@@ -2500,7 +2699,7 @@
         {
           "date": "2026-12-30",
           "kind": "minutes_summary",
-          "note": "会合終了+21日固定オフセットで算出（休日調整は未考慮。年末年始のため実際の日付とずれる可能性あり、要ライブ確認）"
+          "note": "会合終了+21日（決定日12/9の3週間後）。fomccalendars.htmの『The minutes of regularly scheduled meetings are released three weeks after the date of the policy decision』と一致することを2026-12-17に確認済み"
         },
         {
           "date": "2027-02-17",
@@ -2533,14 +2732,9 @@
           "note": "会合終了+21日固定オフセットで算出（task #41-1調査で3件の実例と一致確認済み）"
         },
         {
-          "date": "2027-11-17",
+          "date": "2027-12-08",
           "kind": "minutes_summary",
-          "note": "会合終了+21日固定オフセットで算出（task #41-1調査で3件の実例と一致確認済み）"
-        },
-        {
-          "date": "2027-12-29",
-          "kind": "minutes_summary",
-          "note": "会合終了+21日固定オフセットで算出（task #41-1調査で3件の実例と一致確認済み）"
+          "note": "規則による登録: 11/16-17会合（決定日11/17）の3週間後。fomccalendars.htmの『The minutes of regularly scheduled meetings are released three weeks after the date of the policy decision』に基づく"
         }
       ],
       "residual_monitor_weeks": 4
