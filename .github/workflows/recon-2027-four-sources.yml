@@ -1,0 +1,151 @@
+# 一時の調査用ワークフロー（2026-12-17作成、しょうさん依頼: 2027年分が未登録の4ソースの公式日程の確認）。
+# 対象: cn_nbs_data（国家統計局の発表日程表）、nz_stats_gdp（Stats NZ calendar-export）、
+#       eurostat_hicp（Eurostat release calendar・ECB statscal）、jp_customs_trade（税関 calend.htm）。
+# 公式ページをプロジェクト既定のUAのまま取得し、2027年の日付が載っているかをログに出すだけ。
+# data/・output/・config/ には一切書き込まない。作業用ブランチへのpushでのみ動く。確認後に本ファイル自体を削除する。
+name: recon-2027-four-sources
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio-2027-four-sources]
+    paths: ['.github/workflows/recon-2027-four-sources.yml']
+jobs:
+  recon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      UA: 'MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)'
+    steps:
+      - name: 準備
+        run: |
+          mkdir -p "$RUNNER_TEMP/p"
+          cat > "$RUNNER_TEMP/txt.py" <<'PY'
+          import sys, re, html
+          def text_of(path, enc='utf-8'):
+              raw = open(path, 'rb').read()
+              try:
+                  t = raw.decode(enc)
+              except Exception:
+                  t = raw.decode('utf-8', errors='replace')
+              t = re.sub(r'<script.*?</script>|<style.*?</style>', ' ', t, flags=re.S | re.I)
+              t = re.sub(r'<(br|/tr|/p|/li|/h\d|/div)[^>]*>', '\n', t, flags=re.I)
+              t = re.sub(r'<(/td|/th)[^>]*>', ' | ', t, flags=re.I)
+              t = re.sub(r'<[^>]+>', ' ', t)
+              t = html.unescape(t)
+              lines = [re.sub(r'[ \t\u3000]+', ' ', l).strip(' |') for l in t.split('\n')]
+              return [l for l in lines if l.strip()]
+          def links_of(path, enc='utf-8'):
+              raw = open(path, 'rb').read().decode(enc, errors='replace')
+              return re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', raw, flags=re.S | re.I)
+          PY
+      - name: 中国 国家統計局（2027年発表日程表の有無と内容）
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP/p"
+          for u in "https://www.stats.gov.cn/sj/fbrc/bnxxfb/" "https://www.stats.gov.cn/sj/fbrc/ljxxfb/" "https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/"; do
+            f="nbs-$(echo "$u" | md5sum | cut -c1-8).html"
+            curl -sS -L -A "$UA" --max-time 40 -o "$f" -w "$u HTTP %{http_code} %{size_download}B\n" "$u" || echo "fetch failed: $u"
+            sleep 3
+          done
+          python3 - <<'PY'
+          import glob, re, sys, subprocess, os, time
+          sys.path.insert(0, os.environ['RUNNER_TEMP'])
+          from txt import text_of, links_of
+          from urllib.parse import urljoin
+          bases = {
+            'https://www.stats.gov.cn/sj/fbrc/bnxxfb/': None,
+            'https://www.stats.gov.cn/sj/fbrc/ljxxfb/': None,
+            'https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/': None,
+          }
+          import hashlib
+          cands = []
+          for u in bases:
+              f = 'nbs-' + hashlib.md5((u + '\n').encode()).hexdigest()[:8] + '.html'
+              if not os.path.exists(f):
+                  print('(no file)', u); continue
+              print('=== index:', u)
+              for href, label in links_of(f):
+                  lab = re.sub(r'<[^>]+>', '', label).strip()
+                  if '2027' in lab or '2027' in href:
+                      full = urljoin(u, href)
+                      print('  2027 link:', lab, '->', full)
+                      cands.append(full)
+              for l in text_of(f):
+                  if '2027' in l: print('  text:', l[:300])
+          seen = set()
+          for full in cands[:4]:
+              if full in seen: continue
+              seen.add(full)
+              out = 'nbs-doc-' + hashlib.md5(full.encode()).hexdigest()[:8] + '.html'
+              subprocess.run(['curl', '-sS', '-L', '-A', os.environ['UA'], '--max-time', '40', '-o', out, full])
+              time.sleep(3)
+              print('=== doc:', full, os.path.getsize(out) if os.path.exists(out) else 'missing')
+              if os.path.exists(out):
+                  lines = text_of(out)
+                  for i, l in enumerate(lines):
+                      if re.search(r'国民经济运行|居民消费价格|月份|日期|时间|发布时间|National Economy|Month|Time', l):
+                          print('  [%d] %s' % (i, l[:600]))
+          PY
+      - name: NZ Stats NZ calendar-export（2027年の GDP）
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP/p"
+          for m in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            curl -sS -A "$UA" --max-time 40 -o "nz-2027-$m.ics" -w "month=$m HTTP %{http_code} %{size_download}B\n" "https://www.stats.govt.nz/release-calendar/calendar-export?month=$m&year=2027" || echo "fetch failed month=$m"
+            sleep 10
+          done
+          python3 - <<'PY'
+          import re, os
+          for m in range(1, 13):
+              f = f'nz-2027-{m}.ics'
+              if not os.path.exists(f): print(m, '(no file)'); continue
+              t = open(f, encoding='utf-8', errors='replace').read()
+              evs = t.split('BEGIN:VEVENT')[1:]
+              gdp = []
+              for ev in evs:
+                  s = re.search(r'SUMMARY:(.*)', ev); d = re.search(r'DTSTART[^:]*:(.*)', ev)
+                  summ = s.group(1).strip() if s else ''
+                  if 'gross domestic product' in summ.lower() or re.search(r'\bgdp\b', summ.lower()):
+                      gdp.append(f'{d.group(1).strip() if d else "?"} | {summ}')
+              print(f'2027-{m:02d}: VEVENT {len(evs)}件 / GDP: {gdp if gdp else "なし"}')
+          PY
+      - name: ユーロ圏 HICP（ECB statscal の2027年行、Eurostat release calendar の導線）
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP/p"
+          curl -sS -L -A "$UA" --max-time 40 -o ecb-sthicp.html -w "sthicp HTTP %{http_code} %{size_download}B\n" "https://www.ecb.europa.eu/press/calendars/statscal/ges/html/sthicp.en.html" || true
+          sleep 3
+          curl -sS -L -A "$UA" --max-time 40 -o eurostat-cal.html -w "eurostat release-calendar HTTP %{http_code} %{size_download}B\n" "https://ec.europa.eu/eurostat/news/release-calendar" || true
+          python3 - <<'PY'
+          import os, sys, re
+          sys.path.insert(0, os.environ['RUNNER_TEMP'])
+          from txt import text_of, links_of
+          print('=== ECB statscal sthicp.en.html: 全行（2026年12月以降の行と注記）')
+          lines = text_of('ecb-sthicp.html') if os.path.exists('ecb-sthicp.html') else []
+          for l in lines:
+              if re.search(r'2027|2026|Unadjusted|Eurostat|flash|Flash|HICP', l): print('  ', l[:400])
+          print('=== Eurostat release-calendar: ICS・export・API らしい導線')
+          if os.path.exists('eurostat-cal.html'):
+              raw = open('eurostat-cal.html', encoding='utf-8', errors='replace').read()
+              for m in sorted(set(re.findall(r'(?:href|src|data-[a-z-]+)="([^"]*(?:ics|ical|export|calendar|api|json)[^"]*)"', raw, flags=re.I)))[:60]:
+                  print('  ', m[:300])
+              for m in sorted(set(re.findall(r'https?://[^"\'\s<>]*(?:ics|ical|calendar|api)[^"\'\s<>]*', raw, flags=re.I)))[:60]:
+                  print('  url:', m[:300])
+          PY
+      - name: 日本 税関 calend.htm（2027年分の有無）
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP/p"
+          curl -sS -L -A "$UA" --max-time 40 -o customs.htm -w "calend.htm HTTP %{http_code} %{size_download}B\n" "https://www.customs.go.jp/toukei/calendar/calend.htm" || true
+          python3 - <<'PY'
+          import os, sys, re
+          sys.path.insert(0, os.environ['RUNNER_TEMP'])
+          from txt import text_of, links_of
+          if os.path.exists('customs.htm'):
+              lines = text_of('customs.htm', 'shift_jis')
+              print('=== calend.htm 本文（全行）')
+              for l in lines[:220]: print('  ', l[:400])
+              print('=== calend.htm のリンク（calend・予定・2027 を含むもの）')
+              for href, label in links_of('customs.htm', 'shift_jis'):
+                  lab = re.sub(r'<[^>]+>', '', label).strip()
+                  if re.search(r'calend|予定|2027|令和9', href + lab): print('  ', lab[:80], '->', href)
+          PY
