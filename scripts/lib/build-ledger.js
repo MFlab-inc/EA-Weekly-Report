@@ -78,10 +78,17 @@ const OFFICIAL_SPEECH_IMPORTANCE_BY_RANK = {
 // resolveRuleGeneratedNameの表示名解決が既にmanual候補のdisplayNameを最優先する設計
 // [candidateToLedgerEventのcandidate.displayName||...]になっているのと同じ原則を、
 // importance解決にも揃える必要があった）
+// officials.jsonの在任期間（since/until）を判定するための日付（2026-12-17追加、ECB総裁・専務理事の交代）。
+// 在任の切り替えは発表地の現地日付で判定する（台帳のdate_localと同じ。例: 米東部の夜の発表は
+// 日本時間では翌日になるが、その人が在任しているかは現地の日付で決まる）。naming.isInOffice参照
+function officialLookupDate(candidate) {
+  return candidate.localDate || candidate.date || null;
+}
+
 function resolveOfficialSpeechImportance(candidate, officials) {
   if (candidate.kind !== 'official_speech') return { importance: candidate.importance, warning: null };
   if (candidate.sourceId === 'manual') return { importance: candidate.importance, warning: null };
-  const official = naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country);
+  const official = naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country, officialLookupDate(candidate));
   const rank = official && official.verified ? official.role_rank : null;
   if (rank && OFFICIAL_SPEECH_IMPORTANCE_BY_RANK[rank] != null) {
     return { importance: OFFICIAL_SPEECH_IMPORTANCE_BY_RANK[rank], warning: null };
@@ -135,7 +142,7 @@ function resolveRuleGeneratedName(candidate, officials) {
     return candidate.kind === 'policy_rate' ? naming.policyRateName(bankAbbr) : naming.quarterlyReportName(bankAbbr);
   }
   if (candidate.kind === 'press_conference') {
-    const official = naming.resolveGovernor(officials, candidate.country);
+    const official = naming.resolveGovernor(officials, candidate.country, officialLookupDate(candidate));
     return official ? naming.pressConferenceName(official, official.role_ja) : null;
   }
   if (candidate.kind === 'opinions_summary' && candidate.country === 'JP') {
@@ -152,7 +159,7 @@ function resolveRuleGeneratedName(candidate, officials) {
     return null;
   }
   if (candidate.kind === 'official_speech') {
-    const official = naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country);
+    const official = naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country, officialLookupDate(candidate));
     if (official && official.verified && official.role_ja) {
       return naming.speechName(official, official.role_ja);
     }
@@ -174,11 +181,11 @@ function resolveRuleGeneratedName(candidate, officials) {
 function isVerifiedSpeakerDisplayName(candidate, officials) {
   if (candidate.displayName) return false;
   if (candidate.kind === 'official_speech') {
-    const official = naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country);
+    const official = naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country, officialLookupDate(candidate));
     return !!(official && official.verified && official.role_ja);
   }
   if (candidate.kind === 'press_conference') {
-    const official = naming.resolveGovernor(officials, candidate.country);
+    const official = naming.resolveGovernor(officials, candidate.country, officialLookupDate(candidate));
     return !!(official && official.verified && official.role_ja);
   }
   return false;
@@ -374,7 +381,7 @@ function filterUnregisteredSpeakers(candidates, officials) {
   const warnings = [];
   const kept = candidates.filter((c) => {
     if (c.kind !== 'official_speech' || !SOURCES_REQUIRING_REGISTERED_SPEAKER.has(c.sourceId)) return true;
-    const official = naming.resolveOfficialBySurname(officials, c.speakerLastName, c.country);
+    const official = naming.resolveOfficialBySurname(officials, c.speakerLastName, c.country, officialLookupDate(c));
     if (official && official.verified) return true;
     const speaker = c.speakerLastName || '(話者不明)';
     warnings.push(`${c.sourceId}: officials.json未登録の話者のため掲載対象外とした: speaker="${speaker}" date=${c.date}`);
@@ -402,7 +409,7 @@ function checkTimeAmbiguousWarning(candidate, officials) {
   if (!candidate.timeAmbiguous) return null;
   const speaker = candidate.speakerLastName || '(話者不明)';
   const rawTime = candidate.ambiguousTimeRaw ? ` raw_time="${candidate.ambiguousTimeRaw}"` : '';
-  const official = officials ? naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country) : null;
+  const official = officials ? naming.resolveOfficialBySurname(officials, candidate.speakerLastName, candidate.country, officialLookupDate(candidate)) : null;
   const rank = official && official.verified ? official.role_rank : null;
   const starNote = rank === 'governor' || rank === 'deputy_governor' ? '【★★★・要確認】' : '';
   return `${candidate.sourceId}: タイムゾーンの記載が無く開催地も英国内と判断できないため時刻未確定として扱った（停止目安の計算対象外）${starNote}: speaker="${speaker}" date=${candidate.date}${rawTime}`;

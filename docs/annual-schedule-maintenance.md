@@ -123,6 +123,16 @@ S&P Global/HCOB Flash Manufacturing & Services PMI（DE/EU/GBの3ヶ国、`de_fl
 2. 2026年3月は規則の3/2に対して実際は3/4で、理由が分からない。2027年3月分（3/1）のnoteに注意書きを残した
 3. 非製造業（サービス業）PMIは未対応。`中国PMI`の定例チェック（`config/importance-rules.json`の`recurring_checks`）は`schedule_source_id: "cn_pmi"`方式に切り替えたため、以前のような恒常WARNは出なくなった
 
+### 2027年日程の更新（2026-12-17、しょうさん依頼）
+
+しょうさんが2026-12-17に各公式ページをブラウザで直接確認した日付・時刻だけで登録した（書かれていない時刻は推測で補っていない）。
+
+- **EIA（`us_eia_petroleum`）**: 2026-12-30〜2027-12-29の毎週1件、計53件。通常は水曜10:30 ET、例外は「Holiday Release Schedule」表の行だけ（木曜12:00へずれる6件: 1/21・2/18・6/3・7/8・9/9・10/14）。ずれる週は木曜の1件だけを入れ、同じ週の水曜は入れない。2026年末は同表に例外行が無く、WPSRページも祝日の告知が無いため12/30・1/6は通常の水曜10:30（`confirmed_note`参照）。**12/26（土）の配信前監査で、EIAの告知が出ていないかを再確認する**
+- **米小売売上高・速報（`us_census_retail_sales`）**: 2027-01-15（2026年12月分）〜2027-12-15（2027年11月分）の12件。2027年12月分は「To be announced at a later date」のため未登録（公表後に追記）
+- **RBA（`au_rba`）**: 公式カレンダー（`https://www.rba.gov.au/schedules-events/calendar/`）の2027年分。政策金利14:30・会見15:30 各8件、SMP 14:30 4件、議事要旨11:30 8件。**議事要旨は「会合2週間後」の規則で計算しない**（12月分は会合12/14の15日後の12/29。規則だと12/28になり誤る）。2027年分以降は公式カレンダーの日付を使う
+- **FOMC（`us_frb_policy_rate`）**: FRB 2026-11-12の改定で、2027年10/26-27は政策決定をしない「Monetary Policy Strategy Meeting」、12月会合は11/16-17*へ移った。2027年の決定会合は7回。10月の戦略会合からは政策金利・会見・議事要旨とも作らない。11/17の会見（14:30 ET）と12/8の議事要旨（決定日の3週間後）は運用規則による登録で、各エントリのnoteにそう書いてある。抽出処理`scripts/checkers/extractors/frb-policy-rate.js`も、会合欄に「Monetary Policy Strategy Meeting」がある会合からは何も出さない
+- **ECBの総裁・専務理事の交代**: `config/officials.json`に`until`（在任の最終日）を追加し、`since`／`until`をイベントの現地日付で判定する（`scripts/lib/naming.js`の`isInOffice`）。ラガルド総裁〜2027-02-07→エルナンデスデコス総裁2027-02-08〜、シュナーベル専務理事〜2027-01-03→ブーン専務理事2027-01-04〜、レーン専務理事〜2027-05-31→ブルネルマイヤー専務理事2027-06-01〜（EU理事会2026-12-16の発表）。新任3人のカタカナ表記は暫定。**今後の人事交代も、前任に`until`、後任に`since`を入れて両方の行を残す**（同じ国の総裁の在任期間が重ならないことを`test/officials-tenure.test.js`が検査する）
+
 ### ECBのcountry="EU"採用について（task #19・2026-08-15）
 
 `official-sources.json`のcountryフィールドは他ソースでは全てISO国コード（US/JP/GB/AU/CA/NZ/CH/CN）だが、ECB（ユーロ圏）は単一国に対応しないため`"EU"`とした。影響範囲を確認済み: `scripts/lib/naming.js`のpolicyRateName()等はbankAbbr（"ECB"）を直接受け取る設計でcountry値に依存しない。`resolveCandidateEvent`のruleGenerated分岐（SPEC §4.2の規則生成命名kind向け）を使うためevent-names.json辞書照合（country+kindキー）も経由しない。よって"EU"という非ISOコードによる実害は無いと判断した。`scripts/phase0/phase0.mjs`のCOUNTRY_JA_TO_CODEマップで「ユーロ圏」→「EU」の対応が既に前例としてあり整合的。
