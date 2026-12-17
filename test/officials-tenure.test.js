@@ -10,7 +10,9 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const naming = require('../scripts/lib/naming');
-const { candidateToLedgerEvent, resolveOfficialSpeechImportance } = require('../scripts/lib/build-ledger');
+const { candidateToLedgerEvent, resolveOfficialSpeechImportance, officialLookupDate } = require('../scripts/lib/build-ledger');
+const { extractEcbSpeeches } = require('../scripts/checkers/extractors/ecb-speeches');
+const { resolveCandidateEvent } = require('../scripts/lib/resolve-candidate');
 const { deriveRequiredCoverage } = require('../scripts/lib/validate-expected-coverage');
 
 const officialsConfig = JSON.parse(readFileSync(join(__dirname, '..', 'config', 'officials.json'), 'utf8'));
@@ -97,6 +99,10 @@ test('ECB専務理事の講演: 就任後のブーン氏は★★（board_member
   });
   const boone = candidateToLedgerEvent(speech('Laurence Boone', '2027-01-11'), new Set(), officials);
   assert.equal(boone.name_ja, 'ブーンECB専務理事の発言');
+  assert.equal(boone.speaker_named, true);
+  const schnabelEv = candidateToLedgerEvent(speech('Isabel Schnabel', '2027-01-11'), new Set(), officials);
+  assert.equal(schnabelEv.speaker_named, false, '退任後の話者名で始まる表示名とはみなさない（国名の前置きを残す）');
+  assert.doesNotMatch(schnabelEv.name_ja, /シュナーベル/);
   assert.equal(resolveOfficialSpeechImportance(speech('Laurence Boone', '2027-01-11'), officials).warning, null);
   const after = resolveOfficialSpeechImportance(speech('Isabel Schnabel', '2027-01-11'), officials);
   assert.equal(after.importance, 2);
@@ -152,4 +158,31 @@ test('deriveRequiredCoverage: 前任・後任の2行があっても国×kindは1
   const required = deriveRequiredCoverage(officialsConfig, rules);
   assert.equal(required.filter((r) => r.country === 'EU').length, 1);
   assert.equal(new Set(required.map((r) => `${r.country}|${r.kind}`)).size, required.length);
+});
+
+// 現地日付（localDate）を持たない講演RSS（ecb_speeches: configに発表元タイムゾーンが無く、
+// resolve-candidate.jsはutcInstantだけを持つ候補を作る）でも、日本時間の日付ではなく中銀の所在地
+// （ECB=フランクフルト）の日付で在任を判定する。5/31 18:00 CESTは日本時間では6/1 01:00
+const ecbRss = (items) => `<rss><channel>${items.map(([title, pubDate], i) =>
+  `<item><title>${title}</title><link>https://www.ecb.europa.eu/press/key/date/2027/html/ecb.sp27053${i}.en.html</link><pubDate>${pubDate}</pubDate></item>`).join('')}</channel></rss>`;
+
+test('ecb_speeches（現地日付なし）: 5/31夜の講演はレーン専務理事として照合し、6/1就任のブルネルマイヤー氏としては照合しない', () => {
+  const r = extractEcbSpeeches(ecbRss([
+    ['Philip R. Lane: Monetary policy outlook', 'Mon, 31 May 2027 18:00:00 +0200'],
+    ['Markus Brunnermeier: Introductory remarks', 'Mon, 31 May 2027 18:00:00 +0200'],
+  ]));
+  assert.equal(r.ok, true);
+  // scripts/checkers/harness.mjs の ecb_speeches.toRow と同じ形の行にする（utcInstant=RSSのpubDate）
+  const rows = r.items.map((it) => ({ title: it.title, utcInstant: it.pubDateRaw, kind: 'official_speech', speakerLastName: it.speakerLastName }));
+  const cands = rows.map((row) => resolveCandidateEvent(row, { country: 'EU', kind: 'official_speech', tz: undefined, eventNames: [], importanceRules: {}, ruleGenerated: true }));
+  for (const c of cands) {
+    assert.equal(c.ok, true);
+    assert.equal(c.date, '2027-06-01', '日本時間では6/1');
+    assert.equal(officialLookupDate(c), '2027-05-31', '在任判定は現地（フランクフルト）の5/31');
+  }
+  const [lane, brunnermeier] = cands.map((c) => ({ ...c, sourceId: 'ecb_speeches', importance: 2 }));
+  assert.equal(candidateToLedgerEvent(lane, new Set(), officials).name_ja, 'レーンECB専務理事の発言');
+  assert.equal(resolveOfficialSpeechImportance(lane, officials).warning, null);
+  assert.doesNotMatch(candidateToLedgerEvent(brunnermeier, new Set(), officials).name_ja, /ブルネルマイヤー/);
+  assert.match(resolveOfficialSpeechImportance(brunnermeier, officials).warning, /話者の格を判定できず/);
 });

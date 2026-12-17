@@ -7,6 +7,7 @@
 const { parseYmd, addDays, formatYmd } = require('./dates');
 const { computeHaltWindow } = require('./halt-schedule');
 const naming = require('./naming');
+const { utcToZonedParts } = require('./tz-convert');
 
 // ISO国コード→通貨コード（レンダラー用のconfig/country-currency-map.jsonは日本語国名キーのため
 // 台帳用に別途保持する。台帳のcountryはISOコードで統一するため）。
@@ -80,9 +81,23 @@ const OFFICIAL_SPEECH_IMPORTANCE_BY_RANK = {
 // importance解決にも揃える必要があった）
 // officials.jsonの在任期間（since/until）を判定するための日付（2026-12-17追加、ECB総裁・専務理事の交代）。
 // 在任の切り替えは発表地の現地日付で判定する（台帳のdate_localと同じ。例: 米東部の夜の発表は
-// 日本時間では翌日になるが、その人が在任しているかは現地の日付で決まる）。naming.isInOffice参照
+// 日本時間では翌日になるが、その人が在任しているかは現地の日付で決まる）。naming.isInOffice参照。
+// 現地日付（localDate）を持たない候補がある: 発表元のタイムゾーンをconfigに持たず、RSSの絶対時刻
+// （utcInstant）だけを持つ講演ソース（例: ecb_speeches。resolve-candidate.jsはctx.tzが無いとlocalDateを
+// 作らない）。この場合に日本時間の日付（candidate.date）で判定すると、欧米の夜の講演が1日ずれる
+// （例: 5/31 18:00 CESTの講演が日本時間6/1になり、6/1就任の後任者として照合されてしまう）。
+// 任期の切り替え日は中銀の所在地の日付で決まるため、所在地のタイムゾーンでutcInstantを日付にする
+// （タイムゾーン名はconfig/official-sources.jsonで各国の中銀・統計ソースが使っているものと同じ）
+const OFFICIAL_HOME_TZ_BY_COUNTRY = {
+  JP: 'Asia/Tokyo', US: 'America/New_York', AU: 'Australia/Sydney', EU: 'Europe/Berlin',
+  GB: 'Europe/London', CA: 'America/Toronto', NZ: 'Pacific/Auckland', CH: 'Europe/Zurich',
+};
+
 function officialLookupDate(candidate) {
-  return candidate.localDate || candidate.date || null;
+  if (candidate.localDate) return candidate.localDate;
+  const homeTz = OFFICIAL_HOME_TZ_BY_COUNTRY[candidate.country];
+  if (candidate.utcInstant && homeTz) return utcToZonedParts(new Date(candidate.utcInstant), homeTz).date;
+  return candidate.date || null;
 }
 
 function resolveOfficialSpeechImportance(candidate, officials) {
@@ -567,6 +582,7 @@ function buildLedger({
 
 module.exports = {
   buildLedger,
+  officialLookupDate,
   candidateToLedgerEvent,
   resolveRuleGeneratedName,
   resolveOfficialSpeechImportance,
