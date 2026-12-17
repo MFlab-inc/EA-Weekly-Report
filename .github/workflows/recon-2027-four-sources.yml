@@ -37,67 +37,46 @@ jobs:
               raw = open(path, 'rb').read().decode(enc, errors='replace')
               return re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', raw, flags=re.S | re.I)
           PY
-      - name: 中国 国家統計局（一覧ページの先頭のリンク。2027年版の掲載有無）
+      - name: Eurostat の ICS（説明ページからリンクをたどる）
         continue-on-error: true
         run: |
           cd "$RUNNER_TEMP/p"
-          curl -sS -L -A "$UA" --max-time 40 -o nbs-bn.html -w "bnxxfb HTTP %{http_code} %{size_download}B\n" "https://www.stats.gov.cn/sj/fbrc/bnxxfb/" || true
+          curl -sS -L -A "$UA" --max-time 60 -o ics-help.html -w "ics.format HTTP %{http_code} %{size_download}B\n" "https://ec.europa.eu/eurostat/web/main/subscribe/ics.format" || true
           python3 - <<'PY'
-          import os, sys, re
+          import os, sys, re, subprocess, time
+          from urllib.parse import urljoin
           sys.path.insert(0, os.environ['RUNNER_TEMP'])
-          from txt import links_of
-          n = 0
-          for href, label in links_of('nbs-bn.html'):
+          from txt import text_of, links_of
+          base = 'https://ec.europa.eu/eurostat/web/main/subscribe/ics.format'
+          print('=== 本文（ICS・calendar・subscribe を含む行）')
+          for l in text_of('ics-help.html'):
+              if re.search(r'ics|iCal|calendar|subscribe|URL|link|copy', l, re.I): print('  ', l[:300])
+          raw = open('ics-help.html', encoding='utf-8', errors='replace').read()
+          cands = set()
+          for href, label in links_of('ics-help.html'):
               lab = re.sub(r'<[^>]+>', '', label).strip()
-              if re.search(r'日程|发布|20\d\d', lab):
-                  print('  ', lab[:100], '->', href); n += 1
-              if n >= 25: break
-          PY
-      - name: NZ Stats NZ calendar-export（2027年の GDP、リダイレクトを追う）
-        continue-on-error: true
-        run: |
-          cd "$RUNNER_TEMP/p"
-          for m in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            curl -sS -L -A "$UA" --max-time 40 -o "nz-2027-$m.ics" -w "month=$m HTTP %{http_code} %{size_download}B -> %{url_effective} (%{content_type})\n" "https://www.stats.govt.nz/release-calendar/calendar-export?month=$m&year=2027" || echo "fetch failed month=$m"
-            sleep 10
-          done
-          python3 - <<'PY'
-          import re, os
-          for m in range(1, 13):
-              f = f'nz-2027-{m}.ics'
-              if not os.path.exists(f): print(m, '(no file)'); continue
-              t = open(f, encoding='utf-8', errors='replace').read()
+              if re.search(r'\.ics|webcal|ical|icalendar|format=ics|/ics', href, re.I) and 'ics.format' not in href:
+                  print('  link:', lab[:80], '->', href); cands.add(href)
+          for m in re.findall(r'(?:webcal|https?)://[^"\'\s<>]*(?:\.ics|ical|ics)[^"\'\s<>]*', raw, re.I):
+              if 'ics.format' not in m: print('  url:', m[:300]); cands.add(m)
+          for u in list(cands)[:4]:
+              u2 = urljoin(base, u.replace('webcal://', 'https://'))
+              out = 'cand.ics'
+              r = subprocess.run(['curl', '-sS', '-L', '-A', os.environ['UA'], '--max-time', '60', '-o', out, '-w', '%{http_code} %{size_download} %{content_type}', u2], capture_output=True, text=True)
+              print('=== fetch', u2, r.stdout, r.stderr[:200])
+              time.sleep(3)
+              if not os.path.exists(out): continue
+              t = open(out, encoding='utf-8', errors='replace').read()
+              t = re.sub(r'\r?\n[ \t]', '', t)
               evs = t.split('BEGIN:VEVENT')[1:]
-              gdp = []
-              for ev in evs:
-                  s = re.search(r'SUMMARY:(.*)', ev); d = re.search(r'DTSTART[^:]*:(.*)', ev)
-                  summ = s.group(1).strip() if s else ''
-                  if 'gross domestic product' in summ.lower() or re.search(r'\bgdp\b', summ.lower()):
-                      gdp.append(f'{d.group(1).strip() if d else "?"} | {summ}')
-              head = t[:200].replace('\n', ' ') if not evs else ''
-              print(f'2027-{m:02d}: VEVENT {len(evs)}件 / GDP: {gdp if gdp else "なし"} {head}')
-          PY
-      - name: Eurostat の ICS（2027年の HICP 速報）
-        continue-on-error: true
-        run: |
-          cd "$RUNNER_TEMP/p"
-          curl -sS -L -A "$UA" --max-time 60 -o eurostat.ics -w "ics.format HTTP %{http_code} %{size_download}B -> %{url_effective} (%{content_type})\n" "https://ec.europa.eu/eurostat/web/main/subscribe/ics.format" || true
-          head -c 600 eurostat.ics; echo
-          python3 - <<'PY'
-          import re, os
-          if os.path.exists('eurostat.ics'):
-              t = open('eurostat.ics', encoding='utf-8', errors='replace').read()
-              t = re.sub(r'\r?\n[ \t]', '', t)  # 折り返し行を戻す
-              evs = t.split('BEGIN:VEVENT')[1:]
-              print('VEVENT', len(evs))
               years = {}
               for ev in evs:
                   d = re.search(r'DTSTART[^:]*:(\d{4})', ev)
                   if d: years[d.group(1)] = years.get(d.group(1), 0) + 1
-              print('年ごとの件数:', years)
+              print('  VEVENT', len(evs), '年ごと:', years)
               for ev in evs:
-                  s = re.search(r'SUMMARY[^:]*:(.*)', ev); d = re.search(r'DTSTART([^:]*):(.*)', ev)
-                  summ = s.group(1).strip() if s else ''
+                  sm = re.search(r'SUMMARY[^:]*:(.*)', ev); d = re.search(r'DTSTART([^:]*):(.*)', ev)
+                  summ = sm.group(1).strip() if sm else ''
                   if re.search(r'inflation|HICP|consumer price', summ, re.I):
-                      print(f'  {d.group(1) if d else ""}:{d.group(2).strip() if d else "?"} | {summ[:160]}')
+                      print(f'    {d.group(1) if d else ""}:{d.group(2).strip() if d else "?"} | {summ[:160]}')
           PY
