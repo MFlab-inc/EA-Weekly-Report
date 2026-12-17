@@ -139,7 +139,7 @@ S&P Global/HCOB Flash Manufacturing & Services PMI（DE/EU/GBの3ヶ国、`de_fl
 
 - **日本・貿易統計（`jp_customs_trade`）**: 税関の公表予定（calend.htm）の「月分」列（速報、8:50）から、2027年1月分〜3月分の3件（2/17・3/17・4/21）を追加。表は2027年3月分までで、4月分以降は公表後に追記する
 - **NZ・GDP（`nz_stats_gdp`）**: Stats NZのcalendar-export（ICS）から、2026年12月期（2027-03-18）と2027年3月期（2027-06-17）、いずれも現地10:45を追加。calendar-exportは現在301リダイレクトで末尾スラッシュ付きURLへ移り、month/yearの指定にかかわらず同じ先々の予定一覧を返す。6月期・9月期は公表後に追記する
-- **ユーロ圏HICP速報（`eurostat_hicp`）**: ECB statscal（sthicp.en.html）の「Euro area seasonally adjusted HICP flash estimate」行の日付から、2027年1月分〜11月分の11件を追加（2026年8月分以降と同じ経路、中程度の確度）。この経路で登録した2026年9月〜12月の4件は月曜のFF事後突合で相違が出ておらず、実際のEurostat速報と同じ日だった。時刻はECBページの15:00ではなく、Eurostat速報の11:00 CET/CESTのまま。Eurostat自身のrelease calendarとICS購読URLはJavaScriptで組み立てられ、静的には取得できなかった
+- **ユーロ圏HICP速報（`eurostat_hicp`）**: ECB statscal（sthicp.en.html）の「Euro area seasonally adjusted HICP flash estimate」行の日付から、2027年1月分〜11月分の11件を追加（2026年8月分以降と同じ経路、中程度の確度）。この経路で登録した2026年9月〜12月の4件は、各週の月曜のFF事後突合で、ユーロ圏CPIについて「同じ日に台帳の対応イベントが無い」という指摘が出ておらず、発表日が食い違っていた形跡は無い（一致の明細は残っていないため、直接の確認ではない）。時刻はECBページの15:00ではなく、Eurostat速報の11:00 CET/CESTのまま。Eurostat自身のrelease calendarとICS購読URLはJavaScriptで組み立てられ、静的には取得できなかった
 - **中国（`cn_nbs_data`）は未登録のまま**: 国家統計局の2027年版の発表日程表は2026-12-17時点で未公表（2026年版は2025-12-24公表）。1/18週の中国統計（12月分の月次統計と第4四半期GDP）に必要なので、**12/26の配信前監査のころに再確認し、1/16（土）の生成より前に登録する**
 
 ### ECBのcountry="EU"採用について（task #19・2026-08-15）
