@@ -133,6 +133,15 @@ S&P Global/HCOB Flash Manufacturing & Services PMI（DE/EU/GBの3ヶ国、`de_fl
 - **FOMC（`us_frb_policy_rate`）**: FRB 2026-11-12の改定で、2027年10/26-27は政策決定をしない「Monetary Policy Strategy Meeting」、12月会合は11/16-17*へ移った。2027年の決定会合は7回。10月の戦略会合からは政策金利・会見・議事要旨とも作らない。11/17の会見（14:30 ET）と12/8の議事要旨（決定日の3週間後）は運用規則による登録で、各エントリのnoteにそう書いてある。抽出処理`scripts/checkers/extractors/frb-policy-rate.js`も、会合欄に「Monetary Policy Strategy Meeting」がある会合からは何も出さない
 - **ECBの総裁・専務理事の交代**: `config/officials.json`に`until`（在任の最終日）を追加し、`since`／`until`をイベントの現地日付で判定する（`scripts/lib/naming.js`の`isInOffice`）。ラガルド総裁〜2027-02-07→エルナンデスデコス総裁2027-02-08〜、シュナーベル専務理事〜2027-01-03→ブーン専務理事2027-01-04〜、レーン専務理事〜2027-05-31→ブルネルマイヤー専務理事2027-06-01〜（EU理事会2026-12-16の発表）。新任3人のカタカナ表記は暫定。**今後の人事交代も、前任に`until`、後任に`since`を入れて両方の行を残す**（同じ国の総裁の在任期間が重ならないことを`test/officials-tenure.test.js`が検査する）
 
+### 2027年日程の追加（税関・NZ GDP・ユーロ圏HICP速報、2026-12-17、しょうさん依頼）
+
+残量監視WARNが出ていた4ソースの公式ページを、作業用ブランチ限定の一時ワークフロー（GitHub Actions実ネットワーク、プロジェクト既定のUA）で取得して確認した。
+
+- **日本・貿易統計（`jp_customs_trade`）**: 税関の公表予定（calend.htm）の「月分」列（速報、8:50）から、2027年1月分〜3月分の3件（2/17・3/17・4/21）を追加。表は2027年3月分までで、4月分以降は公表後に追記する
+- **NZ・GDP（`nz_stats_gdp`）**: Stats NZのcalendar-export（ICS）から、2026年12月期（2027-03-18）と2027年3月期（2027-06-17）、いずれも現地10:45を追加。calendar-exportは現在301リダイレクトで末尾スラッシュ付きURLへ移り、month/yearの指定にかかわらず同じ先々の予定一覧を返す。6月期・9月期は公表後に追記する
+- **ユーロ圏HICP速報（`eurostat_hicp`）**: ECB statscal（sthicp.en.html）の「Euro area seasonally adjusted HICP flash estimate」行の日付から、2027年1月分〜11月分の11件を追加（2026年8月分以降と同じ経路、中程度の確度）。この経路で登録した2026年9月〜12月の4件は、各週の月曜のFF事後突合で、ユーロ圏CPIについて「同じ日に台帳の対応イベントが無い」という指摘が出ておらず、発表日が食い違っていた形跡は無い（一致の明細は残っていないため、直接の確認ではない）。時刻はECBページの15:00ではなく、Eurostat速報の11:00 CET/CESTのまま。Eurostat自身のrelease calendarとICS購読URLはJavaScriptで組み立てられ、静的には取得できなかった
+- **中国（`cn_nbs_data`）は未登録のまま**: 国家統計局の2027年版の発表日程表は2026-12-17時点で未公表（2026年版は2025-12-24公表）。1/18週の中国統計（12月分の月次統計と第4四半期GDP）に必要なので、**12/26の配信前監査のころに再確認し、1/16（土）の生成より前に登録する**
+
 ### ECBのcountry="EU"採用について（task #19・2026-08-15）
 
 `official-sources.json`のcountryフィールドは他ソースでは全てISO国コード（US/JP/GB/AU/CA/NZ/CH/CN）だが、ECB（ユーロ圏）は単一国に対応しないため`"EU"`とした。影響範囲を確認済み: `scripts/lib/naming.js`のpolicyRateName()等はbankAbbr（"ECB"）を直接受け取る設計でcountry値に依存しない。`resolveCandidateEvent`のruleGenerated分岐（SPEC §4.2の規則生成命名kind向け）を使うためevent-names.json辞書照合（country+kindキー）も経由しない。よって"EU"という非ISOコードによる実害は無いと判断した。`scripts/phase0/phase0.mjs`のCOUNTRY_JA_TO_CODEマップで「ユーロ圏」→「EU」の対応が既に前例としてあり整合的。
