@@ -40,9 +40,11 @@ jobs:
               t = re.sub(r'<[^>]+>', ' | ', t)
               return re.sub(r'(\s*\|\s*)+', ' | ', re.sub(r'\s+', ' ', html.unescape(t)))
           e = text('eia')
-          i = e.find('Holiday Release Schedule')
-          print('=== EIA schedule.php: Holiday Release Schedule 付近 ===')
-          print(e[i:i + 2500] if i >= 0 else '(見出しが見つからない)')
+          print('=== EIA schedule.php: 本文の Holiday / 2027 付近 ===')
+          for kw in ['oliday', 'Wednesday', '2027']:
+              for m in list(re.finditer(kw, e))[:6]:
+                  print(kw, '::', e[max(0, m.start() - 300):m.start() + 1200])
+                  print('----')
           w = text('wpsr')
           print('=== EIA WPSR: Next Release Date ===')
           for m in re.finditer(r'Next Release Date[^|]*\|?[^|]*', w): print(m.group(0))
@@ -53,11 +55,11 @@ jobs:
           i = c.find('Advance Monthly Retail Trade Report')
           print(c[i:i + 2500] if i >= 0 else '(Advance表が見つからない)')
           PY
-      - name: dry-run（生成日 2027-01-02/01-09/01-16 → 対象週 1/4・1/11・1/18）
+      - name: dry-run（対象週 1/4・1/11・1/18。比較用に 12/21週・12/28週 も同条件で実行）
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
-          for now in 2027-01-02 2027-01-09 2027-01-16; do
+          for now in 2026-12-19 2026-12-26 2027-01-02 2027-01-09 2027-01-16; do
             echo "################ now=$now"
             node scripts/check/dry-run-week.mjs --now "$now" --out-dir phase1-out/dry-run || echo "(dry-run exit=$? now=$now)"
           done
@@ -72,6 +74,11 @@ jobs:
           const { buildReportData } = require(path.join(root, 'scripts/render/build-report-data.js'));
           const comments = JSON.parse(fs.readFileSync(path.join(root, 'config/event-comments.json'), 'utf8'));
           const EXPECT = {
+            '2026-12-21': [],
+            '2026-12-28': [
+              { at: '2026-12-31T00:30', kind: 'oil_inventories', src: 'us_eia_petroleum', label: 'EIA 12/30分（日本時間12/31 00:30）' },
+              { at: '2026-12-31T04:00', kind: 'minutes_summary', src: 'us_frb_policy_rate', label: 'FOMC議事要旨 12/30分（日本時間12/31 04:00）' },
+            ],
             '2027-01-04': [
               { at: '2027-01-06T00:00', kind: 'pmi_ism', src: 'us_ism', label: 'ISM製造業 1/6 00:00' },
               { at: '2027-01-07T00:30', kind: 'oil_inventories', src: 'us_eia_petroleum', label: 'EIA 1/7 00:30' },
@@ -137,15 +144,15 @@ jobs:
             }
             if (!dup) console.log('  同じ名称の重複なし');
             const oil = L.events.filter((e) => e.kind === 'oil_inventories');
-            const retail = L.events.filter((e) => e.kind === 'retail_sales');
+            const retail = L.events.filter((e) => e.kind === 'retail_sales' && e.country === 'US');
             console.log(`  EIA（oil_inventories）: ${oil.length}件 ${oil.map((e) => e.datetime_jst + '(' + e.source_id + ')').join(', ')}`);
-            console.log(`  米小売（retail_sales）: ${retail.length}件 ${retail.map((e) => e.datetime_jst + '(' + e.source_id + ')').join(', ')}`);
+            console.log(`  米小売（retail_sales, US）: ${retail.length}件 ${retail.map((e) => e.datetime_jst + '(' + e.source_id + ')').join(', ')}`);
             if (oil.length > 1 || retail.length > 1) problems++;
             console.log('--- 警告（meta.warnings）');
             for (const w of L.meta.warnings || []) console.log('  ' + w);
             console.log('--- holds: ' + JSON.stringify(L.meta.holds || []));
             console.log('--- 失敗したソース');
-            for (const s of L.sources || []) if (!s.ok) console.log('  ' + s.source_id + ' | ' + (s.fail_closed_decision || '') + ' | ' + JSON.stringify(s).slice(0, 240));
+            for (const s of L.sources || []) if (!s.ok) console.log('  ' + s.source_id + ' | ' + (s.fail_closed_decision || '') + ' | ' + JSON.stringify(s).slice(0, 2500));
             if (G) {
               console.log('--- gate');
               for (const c of G.checks) console.log(`  ${c.name}: ERROR ${c.errors.length} WARNING ${c.warnings.length} ${JSON.stringify([...c.errors, ...c.warnings]).slice(0, 600)}`);
