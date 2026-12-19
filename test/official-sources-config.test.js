@@ -105,9 +105,10 @@ test('validateOfficialSources: access.known_access_blockの形が崩れていれ
   assert.ok(validateOfficialSources(src({ ...ok, review_after: '2026-12-01' })).some((e) => /review_after/.test(e)));
 });
 
-test('config: ca_boc_speeches は既知のアクセス拒否（403、2026-12-05〜）として記録されている', () => {
+// 2026-12-19: ca_boc_speeches の既知のアクセス拒否（403、2026-12-05〜）の例外は、12/14週・12/21週の生成で続けて
+// 取得に成功したため外した（土曜監査の手順どおり）。再び設定するときは、このテストも合わせて直すこと
+test('config: ca_boc_speeches の既知のアクセス拒否の例外は外してある（2026-12-19）', () => {
   const boc = loadConfig().sources.find((s) => s.id === 'ca_boc_speeches');
-  assert.equal(boc.access.known_access_block.http_status, 403);
-  assert.equal(boc.access.known_access_block.since, '2026-12-05');
-  assert.equal(boc.access.known_access_block.review_after, '2027-01-02'); // 12/5〜12/26の4回の生成で403が続いたら次で見直し
+  assert.equal(boc.access.known_access_block, undefined);
+  assert.equal(boc.access.targets[0].url, 'https://www.bankofcanada.ca/content_type/speeches/feed/');
 });
