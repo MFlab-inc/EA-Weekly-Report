@@ -2775,7 +2775,7 @@
           "tz": "Europe/Berlin"
         }
       },
-      "notes": "task #19（2026-08-15）: policy_rate未追跡7中銀のうちの1つ。countryを'EU'としたが、既存configの国コード体系（ISO国コード）と整合しないため要検討（country-currency-map.json等への影響を含む）。2026-08-15実測: robots.txt許可・HTTP 200・106KB HTMLで到達確認済み（scripts/phase1/source-recon-d.mjs）。構造確認・抽出ルール実装は未着手 | 2026-08-15: annual_schedule_config化完了（scripts/checkers/extractors/ecb-policy-rate.js実測）。country=\"EU\"を正式採用（scripts/phase0/phase0.mjsのCOUNTRY_JA_TO_CODEに既存の\"ユーロ圏\"→\"EU\"変換と整合。naming.jsのpolicyRateName()はbankAbbr直接指定のためcountry値に依存せず、resolveCandidateEventのruleGenerated分岐によりevent-names.json辞書照合も不要なため実害なしと判断）。schedule[]は2026年分（fetch時点で既に一部が過ぎているため2027・2028年分中心）＋2027・2028年分を収録。2027年通年8回・次回会合(2026-09-10)が未来であることを確認済み（検証基準b。既実施会合はページ非掲載のため検証不可）。発表時刻14:15/14:45 CET/CESTはECB公式運用の規定時刻。tz=Europe/Berlin（フランクフルト本部・IANA上はEurope/Frankfurt未定義のためドイツ標準zoneを使用） | 2026-08-15追記（task #41-1、しょうさん承認済み国×kindマトリクス）: minutes_summary（ECB Accounts of the monetary policy meeting）を追加。会合終了+4週間が目安だがFOMC/RBAと異なり単純な固定オフセット計算ではなく毎回ECBが単発で次回日程を告知する運用のため、6件（2025年12月〜2026年7月会合分）の実日付をWebSearch経由でecb.europa.eu実ページURL（日付コード付き）から個別確認して収録した（source_verified:false同等、直接フェッチ不可のため）。9-10月・12月会合分は2026-08-15時点で未告知のため未収録（次回本番run以降に確認・追記が必要）。公表時刻は複数のWebSearch試行でも確認できず（14:15 CETは政策金利発表の時刻でありAccountsとは別。誤った時刻を推測で入れないためannounce_time_by_kind.minutes_summaryは未設定とし、time:nullで扱う。次回本番runでのライブ確認対象）",
+      "notes": "task #19（2026-08-15）: policy_rate未追跡7中銀のうちの1つ。countryを'EU'としたが、既存configの国コード体系（ISO国コード）と整合しないため要検討（country-currency-map.json等への影響を含む）。2026-08-15実測: robots.txt許可・HTTP 200・106KB HTMLで到達確認済み（scripts/phase1/source-recon-d.mjs）。構造確認・抽出ルール実装は未着手 | 2026-08-15: annual_schedule_config化完了（scripts/checkers/extractors/ecb-policy-rate.js実測）。country=\"EU\"を正式採用（scripts/phase0/phase0.mjsのCOUNTRY_JA_TO_CODEに既存の\"ユーロ圏\"→\"EU\"変換と整合。naming.jsのpolicyRateName()はbankAbbr直接指定のためcountry値に依存せず、resolveCandidateEventのruleGenerated分岐によりevent-names.json辞書照合も不要なため実害なしと判断）。schedule[]は2026年分（fetch時点で既に一部が過ぎているため2027・2028年分中心）＋2027・2028年分を収録。2027年通年8回・次回会合(2026-09-10)が未来であることを確認済み（検証基準b。既実施会合はページ非掲載のため検証不可）。発表時刻14:15/14:45 CET/CESTはECB公式運用の規定時刻。tz=Europe/Berlin（フランクフルト本部・IANA上はEurope/Frankfurt未定義のためドイツ標準zoneを使用） | 2026-08-15追記（task #41-1、しょうさん承認済み国×kindマトリクス）: minutes_summary（ECB Accounts of the monetary policy meeting）を追加。会合終了+4週間が目安だがFOMC/RBAと異なり単純な固定オフセット計算ではなく毎回ECBが単発で次回日程を告知する運用のため、6件（2025年12月〜2026年7月会合分）の実日付をWebSearch経由でecb.europa.eu実ページURL（日付コード付き）から個別確認して収録した（source_verified:false同等、直接フェッチ不可のため）。9-10月・12月会合分は2026-08-15時点で未告知のため未収録（次回本番run以降に確認・追記が必要）。公表時刻は複数のWebSearch試行でも確認できず（14:15 CETは政策金利発表の時刻でありAccountsとは別。誤った時刻を推測で入れないためannounce_time_by_kind.minutes_summaryは未設定とし、time:nullで扱う。次回本番runでのライブ確認対象） | 2026-12-19追記（12/21週の土曜監査で発見、しょうさん依頼）: minutes_summary（Accounts）は2026-08-27分（7月会合分）を最後に登録が止まっており、9月会合分・10月会合分のAccountsは台帳に載らないまま過ぎていた（このソースはpolicy_rateの日程が2028年まであるため、残量監視WARNが出ず気づけなかった）。12月会合（12/16-17）分の2027-01-21を、ECB公式Accounts一覧の『Next release』で確認して追加した。Accountsは会合ごとにECBが次回の公表日を告知する運用のため、会合のあとに一覧ページの『Next release』を確認して1件ずつ登録する（過去の9月・10月会合分は過ぎた日付のため追加していない）",
       "schedule": [
         {
           "date": "2026-09-10",
@@ -2958,6 +2958,11 @@
           "date": "2026-08-27",
           "kind": "minutes_summary",
           "note": "2026-07-22-23会合分。当初WebSearchでECB accounts索引ページの『next release』表記を確認、2026-08-15ライブ検証（task #41ライブ検証、しょうさん指示、GitHub Actions実ネットワーク経由）でindex.en.htmlを直接取得し『The accounts are typically published four weeks after the meetings. Next release: 27 August 2026』の実文言を確認済み（完全一致）。9-10月・12月会合（2026-09-10/2026-10-29/2026-12-17、既存policy_rateスケジュール参照）分のAccounts日程はECBが単発告知のみ（年間分の事前公表なし）のため2026-08-15時点で確認不可。次回本番run以降、index.en.htmlの『next release』表記を都度確認し追記すること"
+        },
+        {
+          "date": "2027-01-21",
+          "kind": "minutes_summary",
+          "note": "2026-12-16-17会合分のAccounts of the monetary policy meeting。ECB公式のAccounts一覧ページ（press/accounts/html/index.en.html）の『Next release: 21 January 2027』を2026-12-19にGitHub Actions実ネットワーク経由で直接確認。公表時刻はページに記載が無いため時刻なし（announce_time_by_kind.minutes_summaryは従来どおり未設定）"
         }
       ],
       "residual_monitor_weeks": 4

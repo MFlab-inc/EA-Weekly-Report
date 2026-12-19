@@ -142,6 +142,13 @@ S&P Global/HCOB Flash Manufacturing & Services PMI（DE/EU/GBの3ヶ国、`de_fl
 - **ユーロ圏HICP速報（`eurostat_hicp`）**: ECB statscal（sthicp.en.html）の「Euro area seasonally adjusted HICP flash estimate」行の日付から、2027年1月分〜11月分の11件を追加（2026年8月分以降と同じ経路、中程度の確度）。この経路で登録した2026年9月〜12月の4件は、各週の月曜のFF事後突合で、ユーロ圏CPIについて「同じ日に台帳の対応イベントが無い」という指摘が出ておらず、発表日が食い違っていた形跡は無い（一致の明細は残っていないため、直接の確認ではない）。時刻はECBページの15:00ではなく、Eurostat速報の11:00 CET/CESTのまま。Eurostat自身のrelease calendarとICS購読URLはJavaScriptで組み立てられ、静的には取得できなかった
 - **中国（`cn_nbs_data`）は未登録のまま**: 国家統計局の2027年版の発表日程表は2026-12-17時点で未公表（2026年版は2025-12-24公表）。1/18週の中国統計（12月分の月次統計と第4四半期GDP）に必要なので、**12/26の配信前監査のころに再確認し、1/16（土）の生成より前に登録する**
 
+### ECB議事要旨（Accounts）の登録（2026-12-19、12/21週の土曜監査で発見）
+
+- ECBのAccounts（`ecb_policy_rate` の minutes_summary、★★★）は、会合ごとにECBが次回の公表日を告知する運用で、規則では計算できない。公式のAccounts一覧ページ（https://www.ecb.europa.eu/press/accounts/html/index.en.html）の「Next release」で確認して、1件ずつ登録する
+- 2026-08-27分（7月会合分）を最後に登録が止まっていた。このソースは政策金利の日程が2028年まであるため、残量監視WARNが出ず、9月会合分・10月会合分は台帳に載らないまま過ぎていた
+- 12月会合（12/16-17）分は「Next release: 21 January 2027」を確認して登録した（時刻はページに無いため時刻なし）
+- **ECBの会合のあと（次は2/4会合）、一覧ページの「Next release」を確認して次のAccountsを登録すること**
+
 ### ECBのcountry="EU"採用について（task #19・2026-08-15）
 
 `official-sources.json`のcountryフィールドは他ソースでは全てISO国コード（US/JP/GB/AU/CA/NZ/CH/CN）だが、ECB（ユーロ圏）は単一国に対応しないため`"EU"`とした。影響範囲を確認済み: `scripts/lib/naming.js`のpolicyRateName()等はbankAbbr（"ECB"）を直接受け取る設計でcountry値に依存しない。`resolveCandidateEvent`のruleGenerated分岐（SPEC §4.2の規則生成命名kind向け）を使うためevent-names.json辞書照合（country+kindキー）も経由しない。よって"EU"という非ISOコードによる実害は無いと判断した。`scripts/phase0/phase0.mjs`のCOUNTRY_JA_TO_CODEマップで「ユーロ圏」→「EU」の対応が既に前例としてあり整合的。
