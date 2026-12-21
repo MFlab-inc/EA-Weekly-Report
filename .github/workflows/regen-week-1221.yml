@@ -1,0 +1,106 @@
+# 一時の作り直し用ワークフロー（2026-12-21作成、しょうさん承認: 12/24 植田総裁の講演を手動登録したうえで12/21週を作り直す）。
+# weekly.yml は「実行日の次の週」を対象にするため、月曜の今日に手動実行すると12/28週を先取り生成してしまう。
+# そこで本番と同じ collect→build-ledger→render→gate を、対象週だけ 2026-12-21 に固定して実行する。
+# - collect: scripts/collect.mjs の main() と同じ処理（対象週の指定だけが違う。UAはプロジェクト既定のまま）
+# - build-ledger / render / gate: weekly.yml の pipeline ステップと同じコマンド・同じ引数
+# 結果は OUT_BRANCH（作業用ブランチ）へ push するだけで、main には一切書き込まない。
+# 作業用ブランチへのpushでのみ動く。作業後に本ファイル自体を削除する。
+name: regen-week-1221
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio-regen-runner]
+    paths: ['.github/workflows/regen-week-1221.yml']
+permissions:
+  contents: write
+concurrency:
+  group: weekly-report
+  cancel-in-progress: false
+jobs:
+  regen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WEEK: '2026-12-21'
+      SOURCE_REF: 'claude/ea-weekly-report-automation-lw6cio-boj-ueda-1224'
+      OUT_BRANCH: 'claude/ea-weekly-report-automation-lw6cio-regen-1221-preview'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with: { node-version: '20' }
+      - run: npm ci
+      - name: Install Playwright Chromium (モバイル多幅レイアウト検証に使用)
+        run: npx playwright install --with-deps chromium
+      - name: 実行するコードの確認
+        run: |
+          echo "SOURCE_REF=${SOURCE_REF} HEAD=$(git rev-parse HEAD)"
+          git log --oneline -3
+          grep -c '"boj-speech-ueda-2026-12-24"' config/manual-events.json
+      - name: collect（対象週だけ固定。それ以外は scripts/collect.mjs の main() と同じ）
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          cat > "$RUNNER_TEMP/collect-week.mjs" <<'JS'
+          import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          const ws = process.env.GITHUB_WORKSPACE;
+          process.chdir(ws);
+          const imp = (p) => import(pathToFileURL(join(ws, p)).href);
+          const { collect } = await imp('scripts/collect.mjs');
+          const { createRobotsChecker } = await imp('scripts/lib/robots.js');
+          const { USER_AGENT } = await imp('scripts/phase1/observation-run.mjs');
+          const dates = await imp('scripts/lib/dates.js');
+          const WEEK = process.env.WEEK;
+          const monday = dates.parseYmd(WEEK);
+          const days = [0, 1, 2, 3, 4].map((i) => dates.addDays(monday, i));
+          const targetWeek = {
+            collectionDate: dates.getTargetWeek().collectionDate,
+            targetWeekStart: WEEK,
+            targetWeekEnd: dates.formatYmd(days[4]),
+            dates: days.map((d) => ({ date: dates.formatYmd(d), md: dates.formatMd(d), weekday: dates.weekdayJa(d) })),
+          };
+          console.log('targetWeek=' + JSON.stringify(targetWeek));
+          const sourcesConfig = JSON.parse(readFileSync('config/official-sources.json', 'utf8'));
+          const importanceRules = JSON.parse(readFileSync('config/importance-rules.json', 'utf8'));
+          const eventNames = JSON.parse(readFileSync('config/event-names.json', 'utf8')).entries;
+          const manualEventsConfig = JSON.parse(readFileSync('config/manual-events.json', 'utf8'));
+          const robotsChecker = createRobotsChecker({ userAgent: USER_AGENT });
+          const result = await collect({
+            sourcesConfig, importanceRules, eventNames, manualEventsConfig, targetWeek,
+            fetchImpl: fetch, apiKey: process.env.FRED_API_KEY, robotsChecker,
+          });
+          mkdirSync('phase1-out', { recursive: true });
+          writeFileSync(join('phase1-out', 'collect-result.json'), JSON.stringify(result, null, 2));
+          console.log(`collect完了: 対象週=${targetWeek.targetWeekStart}〜${targetWeek.targetWeekEnd} 候補${result.candidates.length}件 outcome=${result.report.outcome.status}`);
+          if (result.report.outcome.status !== 'OK') {
+            for (const reason of result.report.outcome.reasons) console.log(`  outcome理由: ${reason}`);
+            for (const f of result.report.failures) console.log(`  failure: ${f.sourceId} (expected=${f.expected}) ${f.reason}`);
+          }
+          for (const w of result.report.extractorWarnings || []) console.log(`  extractor情報WARN: ${w}`);
+          if (result.report.outcome.status === 'HOLD') process.exitCode = 1;
+          JS
+          node "$RUNNER_TEMP/collect-week.mjs"
+      - name: build-ledger / render / gate（weekly.yml の pipeline ステップと同じ）
+        run: |
+          GITHUB_SHA="$(git rev-parse HEAD)" node scripts/build-ledger.mjs
+          node scripts/render.mjs "data/ledger/${WEEK}.json" --out "output/ea-weekly-${WEEK//-/}.html"
+          set +e
+          node scripts/check/gate.mjs --ledger "data/ledger/${WEEK}.json" --html "output/ea-weekly-${WEEK//-/}.html" --result "$RUNNER_TEMP/gate-result.json"
+          echo "gate exit=$?"
+          set -e
+          node -e "const g=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); console.log('GATE_DECISION=' + g.decision); for (const c of g.checks) console.log('  ' + c.name + ': ERROR=' + c.errors.length + ' WARNING=' + c.warnings.length + (c.errors.length ? ' ' + JSON.stringify(c.errors) : ''));" "$RUNNER_TEMP/gate-result.json"
+          cp "$RUNNER_TEMP/gate-result.json" "$RUNNER_TEMP/gate-result-keep.json"
+      - name: 結果を作業用ブランチへ push（main には書かない）
+        run: |
+          git config user.name "ea-weekly-bot"
+          git config user.email "actions@users.noreply.github.com"
+          mkdir -p regen-meta
+          cp "$RUNNER_TEMP/gate-result-keep.json" "regen-meta/gate-result-${WEEK}.json"
+          git add "data/ledger/${WEEK}.json" "output/ea-weekly-${WEEK//-/}.html" regen-meta/
+          git status --short
+          git commit -m "preview: ${WEEK}週の作り直し（対象週固定、${SOURCE_REF}から生成）"
+          git push origin "HEAD:refs/heads/${OUT_BRANCH}"
+          git diff --stat HEAD~1 HEAD
