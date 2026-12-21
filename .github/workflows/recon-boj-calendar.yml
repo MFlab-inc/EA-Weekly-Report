@@ -1,0 +1,43 @@
+# 一時の調査用ワークフロー（2026-12-21作成、しょうさん依頼: 月曜の事後突合[Issue #86]に出た「12/24 植田日銀総裁の講演」の確認）。
+# 日銀の公表予定ページをプロジェクト既定のUAのまま取得し、12/21週の行と、抽出処理（extractBojSpeeches）の結果をログに出すだけ。
+# data/・output/・config/ には一切書き込まない。作業用ブランチへのpushでのみ動く。確認後に本ファイル自体を削除する。
+name: recon-boj-calendar
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio-boj-ueda]
+    paths: ['.github/workflows/recon-boj-calendar.yml']
+jobs:
+  recon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      UA: 'MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '20' }
+      - name: 日銀の公表予定ページ
+        run: |
+          mkdir -p "$RUNNER_TEMP/p"
+          curl -sS -L -A "$UA" --max-time 40 -o "$RUNNER_TEMP/p/cal.htm" -w "calendar HTTP %{http_code} %{size_download}B (%{content_type})\n" "https://www.boj.or.jp/about/calendar/index.htm"
+          node - "$RUNNER_TEMP/p/cal.htm" <<'JS'
+          const fs = require('fs');
+          const html = fs.readFileSync(process.argv[2], 'utf8');
+          const strip = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+          const tbody = (/<tbody>([\s\S]*?)<\/tbody>/.exec(html) || [])[1] || '';
+          console.log('=== 表の行（公表日|時刻|日|英|資料名）: 総裁・副総裁・審議委員・【 を含む行と、21〜25日の行');
+          let cur = '';
+          for (const m of tbody.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
+            const cells = [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => strip(c[1]));
+            if (cells[0]) cur = cells[0];
+            const line = cells.join(' | ');
+            if (/総裁|副総裁|審議委員|【/.test(line) || /^2[1-5]日/.test(cur)) console.log('  [' + cur + '] ' + line);
+          }
+          const i = html.indexOf('総裁定例記者会見');
+          console.log('=== 総裁定例記者会見（予定）の付近:', i >= 0 ? strip(html.slice(i, i + 400)) : '(見出しなし)');
+          const u = html.indexOf('植田');
+          console.log('=== 「植田」の最初の出現付近:', u >= 0 ? strip(html.slice(Math.max(0, u - 300), u + 300)) : '(なし)');
+          const { extractBojSpeeches } = require(process.cwd() + '/scripts/checkers/extractors/boj-speeches.js');
+          const r = extractBojSpeeches(html, { targetWeek: { targetWeekStart: '2026-12-21' } });
+          console.log('=== extractBojSpeeches（対象週 2026-12-21）:', JSON.stringify(r, null, 1).slice(0, 3000));
+          JS
