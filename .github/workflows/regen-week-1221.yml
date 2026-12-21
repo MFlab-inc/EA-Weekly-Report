@@ -3,7 +3,9 @@
 # そこで本番と同じ collect→build-ledger→render→gate を、対象週だけ 2026-12-21 に固定して実行する。
 # - collect: scripts/collect.mjs の main() と同じ処理（対象週の指定だけが違う。UAはプロジェクト既定のまま）
 # - build-ledger / render / gate: weekly.yml の pipeline ステップと同じコマンド・同じ引数
-# 結果は OUT_BRANCH（作業用ブランチ）へ push するだけで、main には一切書き込まない。
+# 結果は OUT_BRANCH（作業用ブランチ）へ push するだけで、main には一切書き込まない（mainへの反映はPRのマージで行う）。
+# 1回目（プレビュー）は PR #87 のブランチから生成。2回目（本生成）は #87 マージ後の main から生成する。
+# 本生成では、gate判定が PUBLISH_READY でない・12/24の日本の要人発言が1件でない・変更ファイルが2つ以外、のいずれかなら push しない。
 # 作業用ブランチへのpushでのみ動く。作業後に本ファイル自体を削除する。
 name: regen-week-1221
 on:
@@ -21,8 +23,8 @@ jobs:
     timeout-minutes: 30
     env:
       WEEK: '2026-12-21'
-      SOURCE_REF: 'claude/ea-weekly-report-automation-lw6cio-boj-ueda-1224'
-      OUT_BRANCH: 'claude/ea-weekly-report-automation-lw6cio-regen-1221-preview'
+      SOURCE_REF: 'main'
+      OUT_BRANCH: 'claude/ea-weekly-report-automation-lw6cio-regen-1221'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,16 +93,27 @@ jobs:
           node scripts/check/gate.mjs --ledger "data/ledger/${WEEK}.json" --html "output/ea-weekly-${WEEK//-/}.html" --result "$RUNNER_TEMP/gate-result.json"
           echo "gate exit=$?"
           set -e
-          node -e "const g=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); console.log('GATE_DECISION=' + g.decision); for (const c of g.checks) console.log('  ' + c.name + ': ERROR=' + c.errors.length + ' WARNING=' + c.warnings.length + (c.errors.length ? ' ' + JSON.stringify(c.errors) : ''));" "$RUNNER_TEMP/gate-result.json"
-          cp "$RUNNER_TEMP/gate-result.json" "$RUNNER_TEMP/gate-result-keep.json"
+          node -e "const g=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); console.log('GATE_DECISION=' + g.decision); for (const c of g.checks) { console.log('  ' + c.name + ': ERROR=' + c.errors.length + ' WARNING=' + c.warnings.length); for (const e of c.errors) console.log('    ERROR: ' + e); for (const w of c.warnings) console.log('    WARNING: ' + w); }" "$RUNNER_TEMP/gate-result.json"
+      - name: 公開前の確認（PUBLISH_READY・12/24の日本の要人発言が1件だけ）
+        run: |
+          DECISION=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).decision)" "$RUNNER_TEMP/gate-result.json")
+          [ "$DECISION" = "PUBLISH_READY" ] || { echo "gate判定が PUBLISH_READY ではありません（${DECISION}）。push しません"; exit 1; }
+          node -e "
+            const l = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+            const s = l.events.filter((e) => e.country === 'JP' && e.kind === 'official_speech' && e.date_jst === '2026-12-24');
+            console.log('12/24 JP official_speech: ' + s.length + '件 ' + JSON.stringify(s.map((e) => [e.event_id, e.name_ja, e.importance, e.datetime_jst, e.source_id])));
+            console.log('events=' + l.events.length + ' star3=' + l.events.filter((e) => e.importance === 3).length + ' outcome=' + l.meta.outcome + ' code_hash=' + l.meta.generated_from_code_hash);
+            if (s.length !== 1) { console.error('12/24の日本の要人発言が1件ではありません（日銀が時刻を確定させ、自動取得分と手動登録分が重なった可能性）。push しません'); process.exit(1); }
+          " "data/ledger/${WEEK}.json"
       - name: 結果を作業用ブランチへ push（main には書かない）
         run: |
           git config user.name "ea-weekly-bot"
           git config user.email "actions@users.noreply.github.com"
-          mkdir -p regen-meta
-          cp "$RUNNER_TEMP/gate-result-keep.json" "regen-meta/gate-result-${WEEK}.json"
-          git add "data/ledger/${WEEK}.json" "output/ea-weekly-${WEEK//-/}.html" regen-meta/
+          git add "data/ledger/${WEEK}.json" "output/ea-weekly-${WEEK//-/}.html"
           git status --short
-          git commit -m "preview: ${WEEK}週の作り直し（対象週固定、${SOURCE_REF}から生成）"
+          CHANGED=$(git diff --cached --name-only | sort | tr '\n' ' ')
+          [ "$CHANGED" = "data/ledger/${WEEK}.json output/ea-weekly-${WEEK//-/}.html " ] || { echo "変更ファイルが想定（台帳とHTMLの2つ）と違います: ${CHANGED}。push しません"; exit 1; }
+          printf '%s\n\n%s\n%s\n' "weekly report ${WEEK}（12/24 植田総裁の講演を反映して作り直し、${SOURCE_REF} $(git rev-parse --short HEAD) から対象週固定で生成）" "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" "Claude-Session: https://claude.ai/code/session_01JUETLHWhCTov3EtiXVFHPz" > "$RUNNER_TEMP/msg.txt"
+          git commit -F "$RUNNER_TEMP/msg.txt"
           git push origin "HEAD:refs/heads/${OUT_BRANCH}"
           git diff --stat HEAD~1 HEAD
