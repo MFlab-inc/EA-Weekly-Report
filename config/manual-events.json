@@ -200,6 +200,18 @@
       "source_note": "2026-12-13登録（boc-speech-macklem-2026-12-15 と同じ指摘・同じ一次ソース）。講演後の記者会見（公式表記は『At approximately 16:00 (ET), the Governor will hold a press conference』『Media Availability … (16:00 (ET) approx.)』）。時刻は公式の目安（approximately）のまま16:00 ETで登録（日本時間12/16 06:00ごろ）。表示名・重要度は boc_policy_rate の記者会見と同じ表記にそろえた。一次ソース: カナダ中銀公式アドバイザリ https://www.bankofcanada.ca/2026/12/2026-12-speech-tiff-macklem-governor-bank-canada-2026-12-15/ （2026-12-13にページを直接取得して確認）。『OTTAWA – On Tuesday, December 15, 2026, Tiff Macklem, Governor of the Bank of Canada, will speak before the Greater Vancouver Board of Trade.』『Time: 14:35 (Eastern Time)』『The embargo will be lifted at 14:20 (ET)』『The Governor's text will be available on the Bank's website at 14:20 (ET)』『At approximately 16:00 (ET), the Governor will hold a press conference』。同ページ下の一覧にも『Speech: Greater Vancouver Board of Trade — Governor Tiff Macklem speaks before the Greater Vancouver Board of Trade (14:35 (ET) approx.)』『Media Availability: Greater Vancouver Board of Trade — Governor Tiff Macklem takes questions from reporters following his remarks (16:00 (ET) approx.)』と掲載。12月の米東部時間はUTC-5のため、日本時間は原稿公開 12/16 04:20、講演 12/16 04:35、記者会見 12/16 06:00ごろ。",
       "registered_by": "Claude Code（カナダ中銀公式アドバイザリを直接取得して裏取り。要しょうさん確認）",
       "registered_at": "2026-12-13"
+    },
+    {
+      "id": "boj-speech-ueda-2026-12-24",
+      "date": "2026-12-24",
+      "country": "JP",
+      "kind": "official_speech",
+      "display_name": "植田日銀総裁の発言",
+      "importance": 3,
+      "speaker_last_name": "植田",
+      "source_note": "2026-12-21、月曜のFF事後突合（Issue #86）でFFの『BOJ Gov Ueda Speaks』（日本時間12/24 10:05）が12/21週の台帳に無いと分かり、しょうさんの承認を得て登録。一次ソース: 日銀の公表予定 https://www.boj.or.jp/about/calendar/index.htm （2026-12-18更新版を2026-12-21にGitHub Actions実ネットワーク経由で直接取得して確認）の『24日（木）｜未定｜【講演】植田総裁（日本経済団体連合会審議員会）』。公式の時刻は『未定』のため、FFの10:05は使わず時刻未定で登録した（local_time/tzを省略。停止目安は作られない）。jp_boj_speechesの抽出処理（scripts/checkers/extractors/boj-speeches.js）は時刻が確定した行だけを拾う作りのため、この行は警告なしに対象外になっていた。表示名・重要度は、jp_boj_speechesが総裁の講演に付ける表記（植田日銀総裁の発言、governor=★★★）にそろえた",
+      "registered_by": "Claude Code（日銀の公表予定を直接取得して裏取り。しょうさん承認済み）",
+      "registered_at": "2026-12-21"
     }
   ]
 }
