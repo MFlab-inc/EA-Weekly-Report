@@ -37,7 +37,7 @@ jobs:
           robots = get('https://www.stats.gov.cn/robots.txt')
           print('robots:', (robots or '(取得できず)')[:300])
           found = {}
-          for idx in ['https://www.stats.gov.cn/sj/fbrc/bnxxfb/', 'https://www.stats.gov.cn/sj/fbrc/ljxxfb/', 'https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/']:
+          for idx in ['https://www.stats.gov.cn/xxgk/sjfb/fbrcb/', 'https://www.stats.gov.cn/sj/fbrc/']:
               t = get(idx)
               if t is None: print('  取得失敗'); continue
               m = re.search(r'<title>(.*?)</title>', t, re.S | re.I)
