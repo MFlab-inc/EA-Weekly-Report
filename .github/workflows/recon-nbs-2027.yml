@@ -1,8 +1,7 @@
-# 一時の調査用ワークフロー（2026-12-24作成・12-26再実行、しょうさん依頼: 中国・国家統計局の2027年版の発表日程表が公表されたかの確認）。
-# 公式ページをプロジェクト既定のUAのまま取得し、2027年版へのリンクと本文の表をログに出すだけ。
-# data/・output/・config/ には一切書き込まない。作業用ブランチへのpushでのみ動く。確認後に本ファイル自体を削除する。
+# 一時の確認用ワークフロー（2026-12-26、12/28週の生成失敗 Issue #89 の対応）。
+# 財務省の読み取りを直した作業ブランチのコードで、本番（weekly.yml の pipeline）と同じ手順を12/28週で試す。
+# main・data/・output/ には一切書き込まない（結果はログに出すだけ）。作業用ブランチへのpushでのみ動く。確認後に本ファイル自体を削除する。
 name: recon-nbs-2027
-# 12/26 2回目: 12/28週の生成が au_abs と jp_mof の同時失敗で止まったため（Issue #89）、両方の実際の応答を確認する。
 on:
   push:
     branches: [claude/ea-weekly-report-automation-lw6cio-nbs-2027]
@@ -10,45 +9,38 @@ on:
 permissions:
   contents: read
 jobs:
-  recon:
+  eia:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
-      - name: ABSと財務省のページ（12/28週の生成が止まった原因の確認）
+      - name: EIA の次回公表日（WPSRページが読むカレンダー）
         run: |
-          cat > "$RUNNER_TEMP/nbs.py" <<'PY'
-          import re, html, time, base64, gzip, subprocess, os
-          from urllib.parse import urljoin
-          UA = 'MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)'
-          os.makedirs('p', exist_ok=True)
-          n = 0
-          def get(url):
-              global n
-              n += 1
-              f = f'p/{n}.html'
-              for attempt in (1, 2, 3):
-                  r = subprocess.run(['curl', '-sS', '-L', '-A', UA, '--max-time', '60', '-o', f, '-w', '%{http_code} %{size_download}B %{url_effective}', url], capture_output=True, text=True)
-                  print(f'GET {url} -> {r.stdout} {r.stderr.strip()}', flush=True)
-                  time.sleep(4)
-                  if r.returncode == 0 and r.stdout.startswith('200'):
-                      return open(f, 'rb').read().decode('utf-8', errors='replace')
-                  if r.stdout[:1] == '4': break
-              return None
-          clean = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', s))).strip()
-          for u in ['https://www.abs.gov.au/robots.txt',
-                    'https://www.abs.gov.au/release-calendar/future-releases-calendar',
-                    'https://www.abs.gov.au/release-calendar/future-releases-calendar/202612',
-                    'https://www.abs.gov.au/release-calendar/future-releases-calendar/202701',
-                    'https://www.mof.go.jp/robots.txt',
-                    'https://www.mof.go.jp/english/policy/jgbs/auction/calendar/index.htm',
-                    'https://www.mof.go.jp/english/policy/jgbs/auction/calendar/2612e.htm',
-                    'https://www.mof.go.jp/english/policy/jgbs/auction/calendar/2701e.htm',
-                    'https://www.mof.go.jp/jgbs/auction/calendar/2612.htm',
-                    'https://www.mof.go.jp/jgbs/auction/calendar/2701.htm']:
-              t = get(u)
-              if t is None:
-                  try: t = open(f'p/{n}.html','rb').read().decode('utf-8','replace')
-                  except OSError: t = ''
-              print('DUMP_BEGIN', u); print(base64.b64encode(gzip.compress(t.encode())).decode()); print('DUMP_END')
-          PY
-          cd "$RUNNER_TEMP" && python3 nbs.py
+          curl -sS -L -A 'MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)' --max-time 40 -o cal.json -w 'HTTP %{http_code} %{size_download}B\n' 'https://www.eia.gov/petroleum/supply/weekly/includes/wpsr-calendar.json'
+          python3 -c "import json;d=json.load(open('cal.json'));d=d if isinstance(d,list) else d;[print('CAL',json.dumps(e)) for e in d if '2026-12-10'<=str(e.get('release_date',''))<='2027-01-31']" || head -c 1500 cal.json
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WEEK: '2026-12-28'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/ea-weekly-report-automation-lw6cio-mof-issue-number
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: collect / build-ledger / render / gate（weekly.yml と同じコマンド）
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          set +e
+          echo "HEAD=$(git rev-parse HEAD)"
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          node scripts/collect.mjs; echo "collect rc=$?"
+          node scripts/build-ledger.mjs; echo "build rc=$?"
+          node scripts/render.mjs "data/ledger/${WEEK}.json" --out "output/ea-weekly-${WEEK//-/}.html"; echo "render rc=$?"
+          node scripts/check/gate.mjs --ledger "data/ledger/${WEEK}.json" --html "output/ea-weekly-${WEEK//-/}.html" --result "$RUNNER_TEMP/gate.json"; echo "gate rc=$?"
+          for f in "data/ledger/${WEEK}.json" "output/ea-weekly-${WEEK//-/}.html" "$RUNNER_TEMP/gate.json"; do echo "DUMP_BEGIN $f"; gzip -c "$f" | base64 -w0; echo; echo DUMP_END; done
