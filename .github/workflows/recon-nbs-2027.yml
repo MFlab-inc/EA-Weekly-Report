@@ -2,6 +2,7 @@
 # 公式ページをプロジェクト既定のUAのまま取得し、2027年版へのリンクと本文の表をログに出すだけ。
 # data/・output/・config/ には一切書き込まない。作業用ブランチへのpushでのみ動く。確認後に本ファイル自体を削除する。
 name: recon-nbs-2027
+# 12/26 2回目: 12/28週の生成が au_abs と jp_mof の同時失敗で止まったため（Issue #89）、両方の実際の応答を確認する。
 on:
   push:
     branches: [claude/ea-weekly-report-automation-lw6cio-nbs-2027]
@@ -13,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: 国家統計局の一覧と2027年版の日程表
+      - name: ABSと財務省のページ（12/28週の生成が止まった原因の確認）
         run: |
           cat > "$RUNNER_TEMP/nbs.py" <<'PY'
           import re, html, time, base64, gzip, subprocess, os
@@ -34,29 +35,20 @@ jobs:
                   if r.stdout[:1] == '4': break
               return None
           clean = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', s))).strip()
-          robots = get('https://www.stats.gov.cn/robots.txt')
-          print('robots:', (robots or '(取得できず)')[:300])
-          found = {}
-          for idx in ['https://www.stats.gov.cn/sj/fbrc/bnxxfb/', 'https://www.stats.gov.cn/sj/fbrc/ljxxfb/', 'https://www.stats.gov.cn/xxgk/sjfb/fbrcb/', 'https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/']:
-              t = get(idx)
-              if t is None: print('  取得失敗'); continue
-              m = re.search(r'<title>(.*?)</title>', t, re.S | re.I)
-              print('  title:', clean(m.group(1)) if m else None)
-              k = 0
-              for href, label in re.findall(r'<a\b[^>]*?href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', t, re.S | re.I):
-                  lab = clean(label)
-                  if re.search(r'日程|Calendar|2027', lab) and k < 20:
-                      print('   link:', lab[:120], '->', urljoin(idx, href)); k += 1
-                  if re.search(r'2027', lab) and re.search(r'日程|Calendar', lab, re.I):
-                      found[urljoin(idx, href)] = lab
-              print('  本文に2027を含むか:', '2027' in clean(t), ' 日程表らしい表:', len(re.findall(r'<table', t, re.I)))
-              print('DUMP_BEGIN', idx); print(base64.b64encode(gzip.compress(t.encode())).decode()); print('DUMP_END')
-          for u in ['https://www.eia.gov/petroleum/supply/weekly/schedule.php', 'https://www.eia.gov/petroleum/supply/weekly/']:
+          for u in ['https://www.abs.gov.au/robots.txt',
+                    'https://www.abs.gov.au/release-calendar/future-releases-calendar',
+                    'https://www.abs.gov.au/release-calendar/future-releases-calendar/202612',
+                    'https://www.abs.gov.au/release-calendar/future-releases-calendar/202701',
+                    'https://www.mof.go.jp/robots.txt',
+                    'https://www.mof.go.jp/english/policy/jgbs/auction/calendar/index.htm',
+                    'https://www.mof.go.jp/english/policy/jgbs/auction/calendar/2612e.htm',
+                    'https://www.mof.go.jp/english/policy/jgbs/auction/calendar/2701e.htm',
+                    'https://www.mof.go.jp/jgbs/auction/calendar/2612.htm',
+                    'https://www.mof.go.jp/jgbs/auction/calendar/2701.htm']:
               t = get(u)
-              if t: print('DUMP_BEGIN', u); print(base64.b64encode(gzip.compress(t.encode())).decode()); print('DUMP_END')
-          print('2027年版の候補:', found or 'なし')
-          for u in list(found)[:4]:
-              t = get(u)
-              if t: print('DUMP_BEGIN', u); print(base64.b64encode(gzip.compress(t.encode())).decode()); print('DUMP_END')
+              if t is None:
+                  try: t = open(f'p/{n}.html','rb').read().decode('utf-8','replace')
+                  except OSError: t = ''
+              print('DUMP_BEGIN', u); print(base64.b64encode(gzip.compress(t.encode())).decode()); print('DUMP_END')
           PY
           cd "$RUNNER_TEMP" && python3 nbs.py
