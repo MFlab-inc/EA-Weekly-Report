@@ -331,6 +331,42 @@ test('filterDuplicateManualCandidates: 国・kind・JST日時・話者が全て�
   assert.match(warnings[0], /gb_boe_calendar/);
 });
 
+// 2026-12-27新設: 自動取得の代わりに手動登録した定例指標（fallback_for付き）。担当ソースが後から同じ指標を
+// 取得できるようになった週に、★★★が二重に載らないことを確認する
+const manualNfp = { kind: 'employment_situation', country: 'US', sourceId: 'manual', fallbackFor: 'us_bls_fred', displayName: '雇用統計', date: '2027-01-08', time: '22:30', importance: 3 };
+
+test('filterDuplicateManualCandidates: fallback_for付きは、担当ソースが同じ国・kindを取得できたらmanual側を除外する', () => {
+  const auto = { kind: 'employment_situation', country: 'US', sourceId: 'us_bls_fred', date: '2027-01-08', time: '22:30', importance: 3 };
+  const { kept, warnings } = filterDuplicateManualCandidates([auto, manualNfp]);
+  assert.deepEqual(kept, [auto]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /二重掲載防止.*us_bls_fred/);
+  assert.doesNotMatch(warnings[0], /要確認/);
+});
+
+test('filterDuplicateManualCandidates: fallback_for付きで日時が違う場合は、自動取得側を採用し要確認のWARNを出す', () => {
+  const auto = { kind: 'employment_situation', country: 'US', sourceId: 'us_bls_fred', date: '2027-01-07', time: '22:30', importance: 3 };
+  const { kept, warnings } = filterDuplicateManualCandidates([manualNfp, auto]);
+  assert.deepEqual(kept, [auto]);
+  assert.match(warnings[0], /要確認.*2027-01-07 22:30/);
+});
+
+test('filterDuplicateManualCandidates: fallback_for付きでも、担当ソースに同じ国・kindが無ければmanual側を残す', () => {
+  const others = [
+    { kind: 'employment_situation', country: 'CA', sourceId: 'ca_statcan', date: '2027-01-08', time: '22:30', importance: 3 }, // 別の国の同時刻
+    { kind: 'cpi', country: 'US', sourceId: 'us_bls_fred', date: '2027-01-08', time: '22:30', importance: 3 }, // 同じソースの別の指標
+  ];
+  const { kept, warnings } = filterDuplicateManualCandidates([...others, manualNfp]);
+  assert.equal(kept.length, 3);
+  assert.deepEqual(warnings, []);
+});
+
+test('filterDuplicateManualCandidates: fallback_forの無い手動登録は、同じ国・kindの自動取得があっても従来どおり残す', () => {
+  const { fallbackFor, ...plain } = manualNfp;
+  const auto = { kind: 'employment_situation', country: 'US', sourceId: 'us_bls_fred', date: '2027-01-08', time: '22:30', importance: 3 };
+  assert.equal(filterDuplicateManualCandidates([auto, plain]).kept.length, 2);
+});
+
 test('filterDuplicateManualCandidates: 話者が異なれば重複とみなさず両方残す（同日同時刻でも）', () => {
   const candidates = [
     { kind: 'official_speech', country: 'GB', sourceId: 'manual', speakerLastName: 'Andrew Bailey', date: '2026-10-21', time: '22:00', importance: 3 },

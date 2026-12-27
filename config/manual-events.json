@@ -1,6 +1,6 @@
 {
   "_comment": "運用者（しょうさん）が単発イベントを手動登録するための受け皿（2026-08-15新設）。公式ソースチェッカーに担当ソースが無いため定例欠落WARNが恒常的に出続けるイベント（例: RBA総裁の下院経済委員会証言 #18）や、臨時会合・突発イベント等、公式ソースの自動収集ではカバーできない★★★候補の正規登録ルート。scripts/lib/manual-events.jsで検証・候補変換し、scripts/phase1/observation-run.mjsの候補生成に他ソースと同列で取り込まれる。各エントリは対象週に該当する場合のみ候補化される（date列がその週の範囲内）ため、掲載後にentriesへ残しておいても翌週以降は自動的に対象外になる（削除は任意・履歴として残してよい）",
-  "schema_note": "id: 一意な識別子（重複禁止） / date: 'YYYY-MM-DD'（現地日付ではなく発表の暦日） / local_time+tz: 現地時刻とIANAタイムゾーン（両方指定するか両方省略。省略時は時刻未定=bond_auction等と同じtime:null扱い） / country: ISO国コード（EU等の例外は既存official-sources.json慣行に合わせる） / kind: 任意（event-comments.jsonの定型コメント辞書と一致すればコメントが自動付与される。一致しなければコメント無し） / display_name: レポートに表示する日本語名を運用者が直接指定（辞書照合は行わない） / importance: 0/2/3のいずれかを運用者が直接指定 / source_note: 出典メモ（必須。公式ページURL等の確認根拠） / registered_by・registered_at: 登録者・登録日（必須・監査用）",
+  "schema_note": "id: 一意な識別子（重複禁止） / date: 'YYYY-MM-DD'（現地日付ではなく発表の暦日） / local_time+tz: 現地時刻とIANAタイムゾーン（両方指定するか両方省略。省略時は時刻未定=bond_auction等と同じtime:null扱い） / country: ISO国コード（EU等の例外は既存official-sources.json慣行に合わせる） / kind: 任意（event-comments.jsonの定型コメント辞書と一致すればコメントが自動付与される。一致しなければコメント無し） / display_name: レポートに表示する日本語名を運用者が直接指定（辞書照合は行わない） / importance: 0/2/3のいずれかを運用者が直接指定 / fallback_for: 任意。自動取得の担当ソースが一時的に取れない週の代わりに定例指標を登録する場合、その担当ソースのid（担当ソースが同じ国・kindの予定を取得できた週は、手動側は自動的に掲載されない） / source_note: 出典メモ（必須。公式ページURL等の確認根拠） / registered_by・registered_at: 登録者・登録日（必須・監査用）",
   "entries": [
     {
       "id": "rba-testimony-2026-08-14",
@@ -212,6 +212,34 @@
       "source_note": "2026-12-21、月曜のFF事後突合（Issue #86）でFFの『BOJ Gov Ueda Speaks』（日本時間12/24 10:05）が12/21週の台帳に無いと分かり、しょうさんの承認を得て登録。一次ソース: 日銀の公表予定 https://www.boj.or.jp/about/calendar/index.htm （2026-12-18更新版を2026-12-21にGitHub Actions実ネットワーク経由で直接取得して確認）の『24日（木）｜未定｜【講演】植田総裁（日本経済団体連合会審議員会）』。公式の時刻は『未定』のため、FFの10:05は使わず時刻未定で登録した（local_time/tzを省略。停止目安は作られない）。jp_boj_speechesの抽出処理（scripts/checkers/extractors/boj-speeches.js）は時刻が確定した行だけを拾う作りのため、この行は警告なしに対象外になっていた。表示名・重要度は、jp_boj_speechesが総裁の講演に付ける表記（植田日銀総裁の発言、governor=★★★）にそろえた",
       "registered_by": "Claude Code（日銀の公表予定を直接取得して裏取り。しょうさん承認済み）",
       "registered_at": "2026-12-21"
+    },
+    {
+      "id": "au-cpi-2027-01-06",
+      "date": "2027-01-06",
+      "local_time": "11:30",
+      "tz": "Australia/Sydney",
+      "country": "AU",
+      "kind": "cpi",
+      "display_name": "消費者物価指数（CPI）",
+      "importance": 3,
+      "fallback_for": "au_abs",
+      "source_note": "2026-12-27、しょうさん承認。豪CPI（2026年11月分）。担当ソースau_absは、豪州統計局（ABS）のサイト全体が年末年始に停止しており（HTTP 503。2026-12-26にGitHub Actions実ネットワーク経由で確認した掲示: 『The ABS website is expected to be back online from 9am 4 January 2027 AEDT』）、2027-01-02の生成では取得できない見込みのため、1/4週だけの代わりとして登録。日時の根拠: 停止前の2026-12-17に、本番と同じ処理でABS公式の公表予定（future-releases-calendar）から取得した1/4週の試作に、日本時間2027-01-06 09:30（現地11:30、AEDT=UTC+11）で載っていた。ABSのCPIのページの次回公表日も6/01/2027（2026-12-26、WebSearch経由で確認）。表示名・重要度はau_absのCPIの既刊表記にそろえた",
+      "registered_by": "Claude Code（しょうさん承認済み）",
+      "registered_at": "2026-12-27"
+    },
+    {
+      "id": "us-employment-situation-2027-01-08",
+      "date": "2027-01-08",
+      "local_time": "08:30",
+      "tz": "America/New_York",
+      "country": "US",
+      "kind": "employment_situation",
+      "display_name": "雇用統計：非農業部門雇用者数・失業率・平均時給",
+      "importance": 3,
+      "fallback_for": "us_bls_fred",
+      "source_note": "2026-12-27、しょうさん承認。米雇用統計（2026年12月分）。担当ソースus_bls_fredは、FREDに2027年の公表日がまだ無く（2026-12-26にGitHub Actions実ネットワーク経由でrelease_id=50を確認、2026-12-20〜2027-02-20の範囲で0件）、2027-01-02の生成までに入らなければ警告なしで抜けるため登録（定例欠落の判定は『毎月第1金曜』で、2027年1月は元日の1/1にあたり1/4週では警告が出ない）。日付の根拠: 米行政管理予算局（OMB）の公式の年間日程『SCHEDULE OF RELEASE DATES FOR PRINCIPAL FEDERAL ECONOMIC INDICATORS FOR 2027』（https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf 、2026-12-27にGitHub Actions実ネットワーク経由で直接取得）のBUREAU OF LABOR STATISTICS『The Employment Situation』JAN列=8。時刻は同表に無いため、us_bls_fredの設定と同じ8:30（米東部時間）。米労働統計局（BLS）のCESのページの『January 8, 2027, at 8:30 a.m. Eastern Time』（WebSearch経由。BLSのサイト自体は機械的な取得を403で拒否）とも一致。日本時間では1/8 22:30。表示名・重要度はus_bls_fredの既刊表記にそろえた",
+      "registered_by": "Claude Code（しょうさん承認済み）",
+      "registered_at": "2026-12-27"
     }
   ]
 }

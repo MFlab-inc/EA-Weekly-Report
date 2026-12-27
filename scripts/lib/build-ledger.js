@@ -453,6 +453,20 @@ function filterDuplicateManualCandidates(candidates) {
   const warnings = [];
   const autoCandidates = candidates.filter((c) => c.sourceId !== 'manual');
   const kept = candidates.filter((c) => {
+    // 2026-12-27新設: 自動取得の代わりとして登録した定例指標（fallback_for付き。例: FREDに翌年の
+    // 公表日がまだ無い週の米雇用統計）。担当ソースが同じ国・同じkindの予定を対象週に取得できたら、
+    // 手動側を除外して自動取得を採用する。月次指標は週に1回しか無いため、日時が違う場合も重複とみなし
+    // （公表日の変更に自動取得側が追随したケース）、WARNに両方の日時を出す。
+    // 下の要人発言の照合とは条件が違うので、fallback_forを明示したエントリだけに適用する
+    if (c.sourceId === 'manual' && c.fallbackFor) {
+      const auto = autoCandidates.find((a) => a.sourceId === c.fallbackFor && a.kind === c.kind && a.country === c.country);
+      if (!auto) return true;
+      const same = auto.date === c.date && (auto.time || null) === (c.time || null);
+      warnings.push(
+        `二重掲載防止: manual-events.jsonの「${c.displayName}」（country=${c.country} kind=${c.kind} ${c.date} ${c.time || '時刻未定'}）は、担当ソース${auto.sourceId}が同じ指標を取得できたため、manual側を掲載から除外した${same ? '' : `。【要確認】日時が違う（自動取得は${auto.date} ${auto.time || '時刻未定'}。自動取得側を採用）`}`
+      );
+      return false;
+    }
     if (c.sourceId !== 'manual' || c.kind !== 'official_speech' || !c.speakerLastName) return true;
     const dup = autoCandidates.find((a) =>
       a.kind === c.kind && a.country === c.country && a.date === c.date &&
