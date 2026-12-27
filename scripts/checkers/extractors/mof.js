@@ -33,7 +33,10 @@ function extractMofAuctions(html) {
     const monthNum = MONTH_ABBR[m[1]];
     if (!monthNum) continue;
     const date = `${m[3]}-${pad2(monthNum)}-${pad2(Number(m[2]))}`;
-    const issueRaw = m[4].trim();
+    // 末尾の回号（例: 10-year(385)）は落とす。財務省は回号を<span>で囲む書き方（10-year<span>(383)</span>）と
+    // 囲まない書き方の両方を使う（2026-12-26実測: 2612e.htmは全行が囲まない書き方に変わっており、
+    // 全行を対象外と誤判定して12/28週の生成が止まった。Issue #89）
+    const issueRaw = m[4].replace(/\s*\(\d+\)\s*$/, '').trim();
     const tenorJa = tenorToJa(issueRaw);
     if (tenorJa) rows.push({ date, tenorJa, issueRaw, kind: 'bond_auction' });
   }
