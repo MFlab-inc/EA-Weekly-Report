@@ -20,7 +20,12 @@
       "定例欠落: 「豪州貿易収支（ABS）」（毎月1日〜10日ごろ（前月または前々月分を公表。既刊実績: 9/3発表分））が対象週に該当する見込みだが検出されなかった。同上（task #87。trade_balanceはkind自体は正しく登録済みで、au_absのhorizon外にあるだけの場合でも警告が出る）",
       "gb_boe_calendar: 話者行は0件でした。ページの作りは通常どおりで、予定の各行が「No events listed.」2件だけのため、講演予定が無い期間と判断しました（構造変化の疑いではありません）"
     ],
-    "holds": []
+    "holds": [],
+    "low_volume_acknowledged": {
+      "acknowledged": true,
+      "acknowledged_at": "2026-12-27T14:34:56+09:00",
+      "reason": "件数下限チェック（または過去実績比較の推移チェック）に抵触したが、内容を確認のうえ手動で公開を承認した（--acknowledge-low-volume）"
+    }
   },
   "sources": [
     {
