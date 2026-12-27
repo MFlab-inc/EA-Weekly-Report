@@ -40,6 +40,14 @@ function validateManualEvents(config) {
     if (e.speaker_last_name != null && (typeof e.speaker_last_name !== 'string' || !e.speaker_last_name.trim())) {
       errors.push(`${tag} speaker_last_nameは空でない文字列である必要があります（省略可）`);
     }
+    // 2026-12-27新設: fallback_forは省略可の任意フィールド。自動取得の担当ソースが一時的に取れない週の
+    // 代わりとして登録する定例指標に、その担当ソースのid（例: us_bls_fred）を書く。担当ソースが同じ週に
+    // 同じ国・同じkindの予定を取得できたら、手動側は掲載しない（filterDuplicateManualCandidates）。
+    // 照合にkindを使うため、kindの指定も必須にする
+    if (e.fallback_for != null) {
+      if (typeof e.fallback_for !== 'string' || !e.fallback_for.trim()) errors.push(`${tag} fallback_forは空でない文字列（担当ソースのid）である必要があります（省略可）`);
+      if (!e.kind) errors.push(`${tag} fallback_forを指定する場合はkindが必須です`);
+    }
   }
   return errors;
 }
@@ -58,6 +66,8 @@ function manualEntryToCandidate(entry) {
     // 自動取得側のspeakerLastNameと照合するための任意フィールド。未指定ならnull（従来どおり
     // 常に掲載され、二重掲載チェックの対象にはならない）
     speakerLastName: entry.speaker_last_name || null,
+    // 2026-12-27新設: 自動取得の代わりとして登録した定例指標の、本来の担当ソースid（未指定ならnull）
+    fallbackFor: entry.fallback_for || null,
     note: entry.source_note,
     sourceEvidence: entry.source_note,
     localDate: entry.date,

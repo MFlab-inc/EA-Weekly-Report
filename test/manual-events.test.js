@@ -134,3 +134,31 @@ test('config/manual-events.json はスキーマ検証をパスする（初期状
   const config = JSON.parse(readFileSync(join(__dirname, '..', 'config', 'manual-events.json'), 'utf8'));
   assert.deepEqual(validateManualEvents(config), []);
 });
+
+// 2026-12-27新設: 自動取得の代わりとして登録する定例指標（fallback_for）
+test('validateManualEvents: fallback_forは担当ソースidの文字列で、kindの指定も必須', () => {
+  assert.deepEqual(validateManualEvents({ entries: [baseEntry({ kind: 'cpi', fallback_for: 'au_abs' })] }), []);
+  assert.ok(validateManualEvents({ entries: [baseEntry({ fallback_for: ' ' })] }).some((e) => e.includes('fallback_for')));
+  assert.ok(validateManualEvents({ entries: [baseEntry({ kind: undefined, fallback_for: 'au_abs' })] }).some((e) => e.includes('kindが必須')));
+});
+
+test('config/manual-events.json: fallback_forの担当ソースが実在し、その国・kindを担当している（書き間違いで二重掲載防止が効かなくなるのを防ぐ）', () => {
+  const read = (f) => JSON.parse(readFileSync(join(__dirname, '..', 'config', f), 'utf8'));
+  const sources = new Map(read('official-sources.json').sources.map((s) => [s.id, s]));
+  const targets = read('manual-events.json').entries.filter((e) => e.fallback_for);
+  for (const e of targets) {
+    const s = sources.get(e.fallback_for);
+    assert.ok(s, `${e.id}: ソース${e.fallback_for}が無い`);
+    assert.equal(s.country, e.country, e.id);
+    assert.ok(s.kinds.includes(e.kind), `${e.id}: ${e.fallback_for}はkind=${e.kind}を担当していない`);
+  }
+});
+
+test('config/manual-events.json: 1/4週に豪CPIと米雇用統計が正しい日本時間で入る', () => {
+  const config = JSON.parse(readFileSync(join(__dirname, '..', 'config', 'manual-events.json'), 'utf8'));
+  const c = candidatesForTargetWeek(config, '2027-01-04', '2027-01-08').filter((x) => x.fallbackFor);
+  assert.deepEqual(c.map((x) => [x.country, x.kind, x.date, x.time, x.importance, x.fallbackFor]), [
+    ['AU', 'cpi', '2027-01-06', '09:30', 3, 'au_abs'],
+    ['US', 'employment_situation', '2027-01-08', '22:30', 3, 'us_bls_fred'],
+  ]);
+});
