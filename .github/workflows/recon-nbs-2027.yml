@@ -1,0 +1,63 @@
+# 一時の確認用ワークフロー（2027-01-02）。1/4週の生成が止まった原因（英中銀の予定ページ、Issue #92）と、
+# FREDの2027年の公表日、中国・国家統計局の2027年版の日程表を確認する。公式ページをプロジェクト既定のUAのまま取得してログに出すだけ。
+# main・data/・output/・config/ には一切書き込まない。作業用ブランチへのpushでのみ動く。確認後に本ファイル自体を削除する。
+name: recon-nbs-2027
+on:
+  push:
+    branches: [claude/ea-weekly-report-automation-lw6cio-nbs-2027]
+    paths: ['.github/workflows/recon-nbs-2027.yml']
+permissions:
+  contents: read
+env:
+  UA: 'MFlab-EA-Weekly/1.0 (+https://github.com/MFlab-inc/EA-Weekly-Report; recon)'
+jobs:
+  boe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          curl -sS -L -A "$UA" --max-time 40 -o boe.html -w 'BOE HTTP %{http_code} %{size_download}B %{url_effective}\n' 'https://www.bankofengland.co.uk/events/upcoming-events'
+          grep -o '<title>[^<]*</title>' boe.html | head -2
+          echo DUMP_BEGIN boe; gzip -c boe.html | base64 -w0; echo; echo DUMP_END
+  fred:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+    steps:
+      - run: |
+          for p in 50:雇用統計 10:CPI 46:PPI 180:新規失業保険 53:GDP 54:PCE; do
+            id=${p%%:*}; n=${p#*:}
+            curl -sS --max-time 30 "https://api.stlouisfed.org/fred/release/dates?release_id=$id&api_key=${FRED_API_KEY}&file_type=json&include_release_dates_with_no_data=true&sort_order=desc&limit=60" -o f.json
+            python3 -c "import json,sys;d=json.load(open('f.json'));print('FRED',sys.argv[1],sys.argv[2],sorted(x['date'] for x in d.get('release_dates',[]) if '2026-12-28'<=x['date']<='2027-02-28') if 'release_dates' in d else d)" "$id" "$n"
+          done
+  nbs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          cat > nbs.py <<'PY'
+          import re, html, time, base64, gzip, subprocess
+          from urllib.parse import urljoin
+          import os
+          clean = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', s))).strip()
+          def get(url):
+              for a in (1, 2):
+                  r = subprocess.run(['curl', '-sS', '-L', '-A', os.environ['UA'], '--max-time', '60', '-o', 'x.html', '-w', '%{http_code} %{size_download}B', url], capture_output=True, text=True)
+                  print('GET', url, '->', r.stdout, r.stderr.strip(), flush=True); time.sleep(3)
+                  if r.stdout.startswith('200'): return open('x.html', 'rb').read().decode('utf-8', 'replace')
+              return ''
+          found = {}
+          for idx in ['https://www.stats.gov.cn/sj/fbrc/bnxxfb/', 'https://www.stats.gov.cn/sj/fbrc/ljxxfb/', 'https://www.stats.gov.cn/xxgk/sjfb/fbrcb/', 'https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/']:
+              t = get(idx); b = clean(re.sub(r'<(script|style).*?</\1>', ' ', t, flags=re.S | re.I))
+              print('  表題:', re.findall(r'20\d\d年国家统计局主要统计信息发布日程表', b)[:2], '2027を含むか:', '2027' in b)
+              for href, label in re.findall(r'<a\b[^>]*?href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', t, re.S | re.I):
+                  lab = clean(label)
+                  if '2027' in lab and re.search(r'日程|Calendar', lab): found[urljoin(idx, href)] = lab
+              if '2027' in b: print('DUMP_BEGIN', idx); print(base64.b64encode(gzip.compress(t.encode())).decode()); print('DUMP_END')
+          print('2027年版の候補:', found or 'なし')
+          for u in list(found)[:4]:
+              t = get(u)
+              if t: print('DUMP_BEGIN', u); print(base64.b64encode(gzip.compress(t.encode())).decode()); print('DUMP_END')
+          PY
+          python3 nbs.py
