@@ -146,7 +146,13 @@ export function buildObservationSummary(report, sourcesConfig, importanceRules, 
     }
   }
   if (manualEventsConfig) {
-    candidates.push(...candidatesForTargetWeek(manualEventsConfig, report.targetWeek.start, report.targetWeek.end));
+    // 2027-01-02追加: 手動登録にも週末スピルオーバー判定を適用する（1/4週の監査で、FREDに速報値の日付が
+    // 無い米ミシガン大学消費者信頼感指数[金10:00 ET＝日本時間 土0:00]を手動登録する際に発覚）。フラグが
+    // 無いと金曜のカードに「翌日00:00」として描画されず、台帳×HTML突合のHTML_EVENT_MISSINGでHOLDする。
+    // 運用者が登録したイベントを黙って落とさないよう、対象週にもスピルオーバーにも当たらない候補は
+    // 従来どおりそのまま残す（突合で気づけるようにする）
+    const { start, end } = report.targetWeek;
+    candidates.push(...candidatesForTargetWeek(manualEventsConfig, start, end).map((c) => applyWeekendSpillover([c], start, end)[0] || c));
   }
   candidates.sort((a, b) => `${a.date}${a.time || ''}`.localeCompare(`${b.date}${b.time || ''}`));
 

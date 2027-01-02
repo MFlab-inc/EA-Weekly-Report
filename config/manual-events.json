@@ -240,6 +240,62 @@
       "source_note": "2026-12-27、しょうさん承認。米雇用統計（2026年12月分）。担当ソースus_bls_fredは、FREDに2027年の公表日がまだ無く（2026-12-26にGitHub Actions実ネットワーク経由でrelease_id=50を確認、2026-12-20〜2027-02-20の範囲で0件）、2027-01-02の生成までに入らなければ警告なしで抜けるため登録（定例欠落の判定は『毎月第1金曜』で、2027年1月は元日の1/1にあたり1/4週では警告が出ない）。日付の根拠: 米行政管理予算局（OMB）の公式の年間日程『SCHEDULE OF RELEASE DATES FOR PRINCIPAL FEDERAL ECONOMIC INDICATORS FOR 2027』（https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf 、2026-12-27にGitHub Actions実ネットワーク経由で直接取得）のBUREAU OF LABOR STATISTICS『The Employment Situation』JAN列=8。時刻は同表に無いため、us_bls_fredの設定と同じ8:30（米東部時間）。米労働統計局（BLS）のCESのページの『January 8, 2027, at 8:30 a.m. Eastern Time』（WebSearch経由。BLSのサイト自体は機械的な取得を403で拒否）とも一致。日本時間では1/8 22:30。表示名・重要度はus_bls_fredの既刊表記にそろえた",
       "registered_by": "Claude Code（しょうさん承認済み）",
       "registered_at": "2026-12-27"
+    },
+    {
+      "id": "us-jolts-2027-01-05",
+      "date": "2027-01-05",
+      "local_time": "10:00",
+      "tz": "America/New_York",
+      "country": "US",
+      "kind": "employment_indicator",
+      "display_name": "JOLTS求人・離職動向調査",
+      "importance": 2,
+      "fallback_for": "us_bls_fred",
+      "source_note": "2027-01-02、1/4週の試作の監査で抜けを発見。米JOLTS（2026年11月分）。担当ソースus_bls_fredは、2027-01-02にGitHub Actions実ネットワーク経由で確認した時点でFREDのrelease_id=192に2027年の公表日が無く、警告も出ないため登録。日時の根拠: 米労働統計局（BLS）の公表予定ページ https://www.bls.gov/schedule/news_release/jolts.htm の『November 2026 Jan. 05, 2027 10:00 AM』（WebSearch経由で確認。BLSのサイトは機械的な取得を403で拒否するため直接は取得していない）。日本時間では1/6 00:00。表示名・重要度はus_bls_fredの既刊表記にそろえた",
+      "registered_by": "Claude Code（1/4週の監査で発見。要しょうさん確認）",
+      "registered_at": "2027-01-02"
+    },
+    {
+      "id": "us-umich-sentiment-prelim-2027-01-08",
+      "date": "2027-01-08",
+      "local_time": "10:00",
+      "tz": "America/New_York",
+      "country": "US",
+      "kind": "sentiment",
+      "display_name": "ミシガン大学消費者信頼感指数",
+      "importance": 2,
+      "fallback_for": "us_bls_fred",
+      "source_note": "2027-01-02、1/4週の試作の監査で抜けを発見。米ミシガン大学消費者信頼感指数（2027年1月・速報値）。担当ソースus_bls_fredは、2027-01-02にGitHub Actions実ネットワーク経由で確認した時点でFREDのrelease_id=91に1/22（確報値）以降の日付はあるが1/8（速報値）が無く、警告も出ないため登録。日時の根拠: 公式サイト https://www.sca.isr.umich.edu/ の『Next data release: Friday, January 08, 2027 for Preliminary January data at 10am ET』（2027-01-02にGitHub Actions実ネットワーク経由で直接取得）。日本時間では1/9（土）00:00のため、金曜のカードに翌日扱いで載る。表示名・重要度はus_bls_fredの既刊表記にそろえた",
+      "registered_by": "Claude Code（1/4週の監査で発見。要しょうさん確認）",
+      "registered_at": "2027-01-02"
+    },
+    {
+      "id": "us-cpi-2027-01-13",
+      "date": "2027-01-13",
+      "local_time": "08:30",
+      "tz": "America/New_York",
+      "country": "US",
+      "kind": "cpi",
+      "display_name": "消費者物価指数【コア】",
+      "importance": 3,
+      "fallback_for": "us_bls_fred",
+      "source_note": "2027-01-02、1/11週に向けた確認で登録。米CPI（2026年12月分）。担当ソースus_bls_fredは、2027-01-02にGitHub Actions実ネットワーク経由で確認した時点でFREDのrelease_id=10に2027年の公表日が無いため登録。日付の根拠: 米行政管理予算局（OMB）の公式の年間日程『SCHEDULE OF RELEASE DATES FOR PRINCIPAL FEDERAL ECONOMIC INDICATORS FOR 2027』（https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf 、2026-12-27にGitHub Actions実ネットワーク経由で直接取得）のBUREAU OF LABOR STATISTICS『Consumer Price Index』JAN列=13。時刻は同表に無いため、us_bls_fredの設定と同じ8:30（米東部時間）。日本時間では1/13 22:30。表示名・重要度はus_bls_fredの既刊表記にそろえた",
+      "registered_by": "Claude Code（1/4週の監査で発見。要しょうさん確認）",
+      "registered_at": "2027-01-02"
+    },
+    {
+      "id": "us-ppi-2027-01-14",
+      "date": "2027-01-14",
+      "local_time": "08:30",
+      "tz": "America/New_York",
+      "country": "US",
+      "kind": "ppi",
+      "display_name": "生産者物価指数【コア】",
+      "importance": 3,
+      "fallback_for": "us_bls_fred",
+      "source_note": "2027-01-02、1/11週に向けた確認で登録。米PPI（2026年12月分）。担当ソースus_bls_fredは、2027-01-02にGitHub Actions実ネットワーク経由で確認した時点でFREDのrelease_id=46に2027年の公表日が無く、警告も出ないため登録。日付の根拠: 米行政管理予算局（OMB）の公式の年間日程『SCHEDULE OF RELEASE DATES FOR PRINCIPAL FEDERAL ECONOMIC INDICATORS FOR 2027』（https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf 、2026-12-27にGitHub Actions実ネットワーク経由で直接取得）のBUREAU OF LABOR STATISTICS『Producer Price Indexes』JAN列=14。時刻は同表に無いため、us_bls_fredの設定と同じ8:30（米東部時間）。日本時間では1/14 22:30。表示名・重要度はus_bls_fredの既刊表記にそろえた",
+      "registered_by": "Claude Code（1/4週の監査で発見。要しょうさん確認）",
+      "registered_at": "2027-01-02"
     }
   ]
 }

@@ -163,18 +163,40 @@ function addDaysToIsoDate(iso, n) {
 // （従来fixtureの"w/b 28 September 2026 and 5 October 2026"のように年が両方明記される形式と
 // 混在する。BOE側のテンプレート都合と見られ条件は不明なため、1つ目の年の有無どちらにも
 // 対応する。1つ目の年が省略された場合は2つ目の年を流用する）
+// 2027-01-02追記（1/4週パイプライン失敗対応、Issue #92）: 年末年始に3週分を1ページに表示し、
+// "w/b 28 December 2026, 4 January and 11 January 2027"のように日付が3つ並ぶ表記が確認された。
+// 週の数を2つに限定せず、並んでいる日付を全て読み、最初の日付と最後の日付を返す
+// （monday1=最初の週、monday2=最後の週。表示期間は最初の日付〜最後の日付が属する週の日曜）。
+// 年の省略は後ろの日付から順に補う: 次の日付と同じ年とし、それだと次の日付より後になる場合
+// （年をまたぐ"28 December and 4 January 2027"の1つ目）は1年前とする。
+// 読み取れない月名、日付が古い順に並んでいない、隣り合う日付の間がMAX_WEEK_GAP_DAYSを超える場合は
+// null（構造変化の疑いとして扱う）。間隔の上限は、並び順の崩れた表記の年を「1年前」と補って、
+// 1年分の長い表示期間と誤解しないための歯止め（実測の最大は10/17の9日）
+const MAX_WEEK_GAP_DAYS = 14;
+const WB_DATE_SRC = '\\d{1,2} [A-Za-z]+(?: \\d{4})?';
+const DECLARED_WINDOW_RE = new RegExp(`w\\/b (${WB_DATE_SRC}(?:(?:, and |, | and )${WB_DATE_SRC})+)`);
 function parseDeclaredWindow(html) {
-  const m = /w\/b (\d{1,2}) (\w+)(?: (\d{4}))? and (\d{1,2}) (\w+) (\d{4})/.exec(html);
+  const m = DECLARED_WINDOW_RE.exec(html);
   if (!m) return null;
-  const mk = (d, mon, y) => {
-    const mm = MONTHS[mon.toLowerCase()];
-    if (!mm) return null;
-    return `${y}-${pad2(mm)}-${pad2(Number(d))}`;
-  };
-  const monday1 = mk(m[1], m[2], m[3] || m[6]);
-  const monday2 = mk(m[4], m[5], m[6]);
-  if (!monday1 || !monday2) return null;
-  return { monday1, monday2 };
+  const parts = [...m[1].matchAll(/(\d{1,2}) ([A-Za-z]+)(?: (\d{4}))?/g)];
+  const dates = [];
+  let next = null;
+  for (const [, day, monthName, yearRaw] of parts.reverse()) {
+    const month = MONTHS[monthName.toLowerCase()];
+    if (!month) return null;
+    const iso = (y) => `${y}-${pad2(month)}-${pad2(Number(day))}`;
+    let date;
+    if (yearRaw) date = iso(yearRaw);
+    else if (!next) return null; // 最後の日付に年が無ければ、どの年か決められない
+    else {
+      const nextYear = Number(next.slice(0, 4));
+      date = iso(nextYear) < next ? iso(nextYear) : iso(nextYear - 1);
+    }
+    if (next && (date >= next || addDaysToIsoDate(date, MAX_WEEK_GAP_DAYS) < next)) return null;
+    dates.unshift(date);
+    next = date;
+  }
+  return { monday1: dates[0], monday2: dates[dates.length - 1] };
 }
 
 // windowStartからwindowEnd（省略時はwindowStart+13日＝従来の14日固定）までの連続した
