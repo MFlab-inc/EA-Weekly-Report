@@ -261,6 +261,42 @@ test('parseDeclaredWindow: 1つ目の日付の年が省略された短縮形（�
   assert.deepEqual(parseDeclaredWindow(html), { monday1: '2026-11-09', monday2: '2026-11-16' });
 });
 
+// 2027-01-02追記（1/4週パイプライン失敗対応、Issue #92）: 年末年始は3週分を1ページに表示し、<title>の日付も3つ並ぶ
+const win = (s) => parseDeclaredWindow(`<title>Upcoming events - w/b ${s} | Bank of England</title>`);
+
+test('parseDeclaredWindow: 日付が3つ以上並ぶ表記は、最初の週と最後の週を返す（途中の省略された年も補う）', () => {
+  assert.deepEqual(win('28 December 2026, 4 January and 11 January 2027'), { monday1: '2026-12-28', monday2: '2027-01-11' });
+  assert.deepEqual(win('14 December, 21 December, 28 December 2026 and 4 January 2027'), { monday1: '2026-12-14', monday2: '2027-01-04' });
+  assert.deepEqual(win('14 December, 21 December, and 28 December 2026'), { monday1: '2026-12-14', monday2: '2026-12-28' });
+});
+
+test('parseDeclaredWindow: 年をまたぐのに1つ目の年が省略された場合は、前の年とみなす', () => {
+  assert.deepEqual(win('28 December and 4 January 2027'), { monday1: '2026-12-28', monday2: '2027-01-04' });
+});
+
+test('parseDeclaredWindow: 土曜始まり・9日間隔の表記（10/17実測）は従来どおり読み取れる', () => {
+  assert.deepEqual(win('17 October 2026 and 26 October 2026'), { monday1: '2026-10-17', monday2: '2026-10-26' });
+});
+
+test('parseDeclaredWindow: 推測で補えない表記はnull（構造変化の疑いのまま）', () => {
+  assert.equal(win('28 December 2026'), null); // 日付が1つだけ
+  assert.equal(win('28 December and 4 January'), null); // 最後の日付に年が無い
+  assert.equal(win('16 November and 9 November 2026'), null); // 並び順が逆（1年前とは解釈しない）
+  assert.equal(win('11 January 2027 and 4 January 2027'), null);
+  assert.equal(win('28 Decembre and 4 January 2027'), null); // 読めない月名
+});
+
+test('extractBoeCalendar: 3週分のページ（2027-01-02実測）で、1/4週は予定なし・1/11週はブリーデン副総裁の1件になる', () => {
+  const html = readFileSync(join(__dirname, 'fixtures', 'official-sources', 'gb_boe_calendar', 'upcoming-events-20270102-three-weeks.html'), 'utf8');
+  for (const targetWeekStart of ['2026-12-28', '2027-01-04', '2027-01-11']) {
+    const r = extractBoeCalendar(html, { targetWeek: { targetWeekStart } });
+    assert.equal(r.ok, true, r.reason);
+    assert.deepEqual(r.items.map((i) => [i.date, i.localTime, i.speakerLastName]), [['2027-01-11', '13:00', 'Sarah Breeden']]);
+  }
+  // 表示期間（〜1/17）の外の週は、従来どおり失敗として気づけるようにする
+  assert.equal(extractBoeCalendar(html, { targetWeek: { targetWeekStart: '2027-01-18' } }).ok, false);
+});
+
 test('extractBoeCalendar: 1つ目の日付の年が省略された短縮形のタイトルでも正しく対象週を判定し抽出できる', () => {
   const html = [
     '<title>Upcoming events - w/b 9 November and 16 November 2026</title>',
