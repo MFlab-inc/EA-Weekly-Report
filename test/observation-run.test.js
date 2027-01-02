@@ -220,6 +220,26 @@ test('buildObservationSummary: annual_schedule_config型のmatchedEntriesはJST�
   assert.equal(candidate.isWeekendSpillover, true);
 });
 
+// 2027-01-02追加（1/4週の監査）: 米東部の金曜10:00の発表は日本時間で土0:00になる。手動登録でもFRED・年間予定と
+// 同じ「金曜のカードに翌日扱いで載せる」印（isWeekendSpillover）が付くことを確認する（無いと生成がHOLDする）
+test('buildObservationSummary: 手動登録にも週末スピルオーバーの印が付く（対象週内の候補には付かない）', async () => {
+  const { buildObservationSummary } = await import('../scripts/phase1/observation-run.mjs');
+  const base = { country: 'US', importance: 2, source_note: 'x', registered_by: 'x', registered_at: '2027-01-02' };
+  const manualEventsConfig = { entries: [
+    { ...base, id: 'jolts', date: '2027-01-05', local_time: '10:00', tz: 'America/New_York', kind: 'employment_indicator', display_name: 'JOLTS' },
+    { ...base, id: 'umich', date: '2027-01-08', local_time: '10:00', tz: 'America/New_York', kind: 'sentiment', display_name: 'ミシガン' },
+    { ...base, id: 'late', date: '2027-01-08', local_time: '18:00', tz: 'America/New_York', kind: 'x', display_name: '市場クローズ後' },
+    { ...base, id: 'untimed', date: '2027-01-08', kind: 'y', display_name: '時刻未定' },
+  ] };
+  const report = { targetWeek: { start: '2027-01-04', end: '2027-01-08' }, outcome: { status: 'OK', reasons: [] }, results: [], residualWarnings: [], recurringMissingWarnings: [] };
+  const byName = Object.fromEntries(buildObservationSummary(report, { sources: [] }, {}, manualEventsConfig).candidates.map((c) => [c.displayName, c]));
+  assert.deepEqual([byName.JOLTS.date, byName.JOLTS.time, Boolean(byName.JOLTS.isWeekendSpillover)], ['2027-01-06', '00:00', false]);
+  assert.deepEqual([byName['ミシガン'].date, byName['ミシガン'].time, byName['ミシガン'].isWeekendSpillover], ['2027-01-09', '00:00', true]);
+  // ニューヨークの金曜17:00より後の登録は印を付けず、黙って落としもしない（突合で気づけるようにする）
+  assert.deepEqual([byName['市場クローズ後'].date, Boolean(byName['市場クローズ後'].isWeekendSpillover)], ['2027-01-09', false]);
+  assert.equal(Boolean(byName['時刻未定'].isWeekendSpillover), false);
+});
+
 test('buildObservationSummary: manualEventsConfigの対象週内entriesを他ソースと同列の候補として取り込む', async () => {
   const { buildObservationSummary } = await import('../scripts/phase1/observation-run.mjs');
   const report = {

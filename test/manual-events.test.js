@@ -154,11 +154,18 @@ test('config/manual-events.json: fallback_forの担当ソースが実在し、�
   }
 });
 
-test('config/manual-events.json: 1/4週に豪CPIと米雇用統計が正しい日本時間で入る', () => {
+test('config/manual-events.json: 1/4週・1/11週の、自動で取れない定例指標が正しい日本時間で入る', () => {
   const config = JSON.parse(readFileSync(join(__dirname, '..', 'config', 'manual-events.json'), 'utf8'));
-  const c = candidatesForTargetWeek(config, '2027-01-04', '2027-01-08').filter((x) => x.fallbackFor);
-  assert.deepEqual(c.map((x) => [x.country, x.kind, x.date, x.time, x.importance, x.fallbackFor]), [
+  const pick = (start, end) => candidatesForTargetWeek(config, start, end).filter((x) => x.fallbackFor)
+    .map((x) => [x.country, x.kind, x.date, x.time, x.importance, x.fallbackFor]).sort((a, b) => `${a[2]}${a[3]}`.localeCompare(`${b[2]}${b[3]}`));
+  assert.deepEqual(pick('2027-01-04', '2027-01-08'), [
+    ['US', 'employment_indicator', '2027-01-06', '00:00', 2, 'us_bls_fred'], // JOLTS
     ['AU', 'cpi', '2027-01-06', '09:30', 3, 'au_abs'],
     ['US', 'employment_situation', '2027-01-08', '22:30', 3, 'us_bls_fred'],
+    ['US', 'sentiment', '2027-01-09', '00:00', 2, 'us_bls_fred'], // ミシガン大・速報値（金曜10:00 ET＝日本時間 土0:00）
+  ]);
+  assert.deepEqual(pick('2027-01-11', '2027-01-15'), [
+    ['US', 'cpi', '2027-01-13', '22:30', 3, 'us_bls_fred'],
+    ['US', 'ppi', '2027-01-14', '22:30', 3, 'us_bls_fred'],
   ]);
 });
