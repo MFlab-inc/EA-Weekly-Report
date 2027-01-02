@@ -17,30 +17,9 @@ jobs:
       FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
     steps:
       - run: |
-          for id in 192 91; do curl -sS --max-time 30 "https://api.stlouisfed.org/fred/release/dates?release_id=$id&api_key=${FRED_API_KEY}&file_type=json&include_release_dates_with_no_data=true&sort_order=desc&limit=20" -o f.json; python3 -c "import json,sys;d=json.load(open('f.json'));print('FRED',sys.argv[1],sorted(x['date'] for x in d.get('release_dates',[]))[-4:])" $id; done
-          cat > g.py <<'PY'
-          import subprocess, re, html, os, time
-          def get(u, f):
-              r = subprocess.run(['curl','-sS','-L','-A',os.environ['UA'],'--max-time','40','-o',f,'-w','%{http_code} %{content_type} %{size_download}B %{url_effective}',u],capture_output=True,text=True)
-              print('GET',u,'->',r.stdout,r.stderr.strip()[:120],flush=True); time.sleep(2); return r.stdout.startswith('200')
-          def text(f):
-              t=open(f,'rb').read().decode('utf-8','replace'); t=re.sub(r'<(script|style).*?</\1>',' ',t,flags=re.S|re.I)
-              return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',t)))
-          def show(t, pat, a=120, b=200, n=6):
-              for m in list(re.finditer(pat,t))[:n]: print('   >>',t[max(0,m.start()-a):m.start()+b])
-          if get('https://www150.statcan.gc.ca/n1/daily-quotidien/261208/dq261208a-eng.htm','a.html'): show(text('a.html'),r'Next release|will be released|January \d+, 2027')
-          for y in ('2027',):
-              if get(f'https://www150.statcan.gc.ca/n1/dai-quo/cal-eng/{y}-eng.pdf','c.pdf') or get(f'https://www150.statcan.gc.ca/n1/en/dai-quo/cal-eng/{y}-eng.pdf','c.pdf'):
-                  subprocess.run('command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils) >/dev/null 2>&1',shell=True)
-                  subprocess.run(['pdftotext','-layout','c.pdf','c.txt']); t=open('c.txt',encoding='utf-8',errors='replace').read()
-                  print(t[:600]); i=0
-                  for l in t.split('\n'):
-                      if re.search(r'merchandise trade|Labour Force Survey|Consumer price index|Gross domestic product|Retail trade',l,re.I): print('  PDF',re.sub(r'\s{2,}',' | ',l.strip())[:260])
-          for u in ('https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm','https://www150.statcan.gc.ca/n1/dai-quo/cal1-eng.htm'):
-              if get(u,'b.html'): show(text('b.html'),r'merchandise trade',160,160)
-          for u in ('https://www.sca.isr.umich.edu/','https://data.sca.isr.umich.edu/','https://www.sca.isr.umich.edu/files/releasedates.pdf'):
-              if get(u,'m.html'):
-                  t=text('m.html'); show(t,r'Next data release|[Nn]ext [Rr]elease|January \d+, 2027|Jan(uary)? \d+',100,200,5)
-                  print('   links:',[h for h in re.findall(r'href="([^"]+)"',open('m.html','rb').read().decode('utf-8','replace')) if re.search(r'schedul|release|calendar|date',h,re.I)][:10])
-          PY
-          python3 g.py
+          q() { curl -sS --max-time 30 "https://api.stlouisfed.org/fred/release/dates?release_id=$1&api_key=${FRED_API_KEY}&file_type=json&$2" -o f.json; python3 -c "import json,sys;d=json.load(open('f.json'));x=[r['date'] for r in d.get('release_dates',[])];print('Q',sys.argv[1],sys.argv[2],'| count',d.get('count'),'limit',d.get('limit'),'件数',len(x),'|',[a for a in x if '2026-12-15'<=a<='2027-02-15'],'| 先頭末尾',x[:1],x[-1:], d.get('error_message',''))" "$1" "$2"; }
+          for id in 91 192 50 10 180; do
+            q $id 'include_release_dates_with_no_data=true&sort_order=asc&realtime_start=2027-01-04&realtime_end=2027-01-10'
+            q $id 'include_release_dates_with_no_data=true&sort_order=asc&realtime_start=2027-01-04&realtime_end=9999-12-31'
+            q $id 'include_release_dates_with_no_data=true&sort_order=desc&limit=40'
+          done
